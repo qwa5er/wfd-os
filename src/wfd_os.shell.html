@@ -1,0 +1,1419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WFD-OS · Wildfire Drone Operating System · NASA SBIR FY2025</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Major+Mono+Display&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg-0:        #07090c;
+    --bg-1:        #0b0f14;
+    --bg-2:        #11161d;
+    --bg-3:        #161d27;
+    --bg-4:        #1c2531;
+    --line:        #1f2934;
+    --line-hot:    #2e3d50;
+    --ink-0:       #e6ecf2;
+    --ink-1:       #aab4c0;
+    --ink-2:       #6c7787;
+    --ink-3:       #3d4754;
+    --amber:       #ffb547;
+    --amber-2:     #ffd07a;
+    --ember:       #ff6b1a;
+    --ember-2:     #ff3b16;
+    --blood:       #c4232a;
+    --signal:      #5be3b1;
+    --radar:       #2dd4a8;
+    --ice:         #6fb8ff;
+    --warn:        #ffd23f;
+    --quantum:     #b16cff;
+    --quantum-2:   #d8a9ff;
+    --grid:        rgba(120, 200, 170, 0.06);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg-0);
+    color: var(--ink-0);
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.45;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* CRT atmosphere */
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(255,107,26,0.06), transparent 60%),
+      radial-gradient(ellipse at 100% 100%, rgba(45,212,168,0.05), transparent 50%),
+      radial-gradient(ellipse at 0% 100%, rgba(177,108,255,0.04), transparent 50%);
+    z-index: 1;
+  }
+  body::after {
+    content: "";
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(
+      0deg, rgba(255,255,255,0.012) 0 1px, transparent 1px 3px
+    );
+    z-index: 2;
+    mix-blend-mode: overlay;
+  }
+
+  /* ============ APP LAYOUT ============ */
+  .app {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: 260px 1fr 290px;
+    grid-template-rows: 44px 1fr 130px;
+    height: 100vh;
+    gap: 0;
+  }
+
+  .topbar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: stretch;
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--line);
+    z-index: 5;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 16px;
+    border-right: 1px solid var(--line);
+    min-width: 300px;
+  }
+  .brand .mark {
+    width: 22px; height: 22px;
+    border-radius: 2px;
+    background:
+      conic-gradient(from 200deg, var(--ember-2), var(--amber), var(--quantum), var(--ember-2));
+    box-shadow: 0 0 12px rgba(255,107,26,0.5), inset 0 0 6px rgba(0,0,0,0.4);
+    position: relative;
+  }
+  .brand .mark::after {
+    content: ""; position: absolute; inset: 4px;
+    background: var(--bg-1);
+    border-radius: 1px;
+  }
+  .brand .mark::before {
+    content: ""; position: absolute; inset: 8px;
+    background: var(--ember);
+    border-radius: 1px;
+    animation: pulse-ember 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse-ember {
+    0%, 100% { opacity: 0.6; }
+    50%      { opacity: 1; box-shadow: 0 0 6px var(--ember); }
+  }
+  .brand-text {
+    font-family: "Major Mono Display", "JetBrains Mono", monospace;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    color: var(--ink-0);
+  }
+  .brand-text small {
+    display: block;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    color: var(--ink-2);
+    margin-top: 1px;
+  }
+
+  .topbar-meta {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 18px;
+    color: var(--ink-1);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .topbar-meta::-webkit-scrollbar { display: none; }
+  .meta-cell { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
+  .meta-cell .k { color: var(--ink-2); font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; }
+  .meta-cell .v { color: var(--ink-0); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .meta-cell .v.warn { color: var(--amber); }
+  .meta-cell .v.fire { color: var(--ember); }
+  .meta-cell .v.quantum { color: var(--quantum); }
+  .meta-cell .v.signal { color: var(--signal); }
+
+  .topbar-status {
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 14px;
+    border-left: 1px solid var(--line);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    color: var(--ink-1);
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+  .topbar-status .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--signal);
+    box-shadow: 0 0 8px var(--signal);
+    animation: pulse-dot 1.8s ease-in-out infinite;
+  }
+  .topbar-status .dot.firms {
+    background: var(--ember);
+    box-shadow: 0 0 8px var(--ember);
+  }
+  .topbar-status .dot.firms.live {
+    background: var(--signal);
+    box-shadow: 0 0 8px var(--signal);
+  }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.4; }
+  }
+
+  /* ============ PANELS ============ */
+  .panel-l, .panel-r {
+    background: var(--bg-1);
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-l { border-right: 1px solid var(--line); }
+  .panel-r { border-left: 1px solid var(--line); }
+
+  .panel-l::-webkit-scrollbar,
+  .panel-r::-webkit-scrollbar { width: 6px; }
+  .panel-l::-webkit-scrollbar-track,
+  .panel-r::-webkit-scrollbar-track { background: var(--bg-1); }
+  .panel-l::-webkit-scrollbar-thumb,
+  .panel-r::-webkit-scrollbar-thumb { background: var(--line-hot); border-radius: 3px; }
+
+  .section { border-bottom: 1px solid var(--line); }
+  .section-h {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 14px;
+    font-size: 9.5px;
+    letter-spacing: 0.22em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .section-h .badge {
+    background: var(--bg-3);
+    color: var(--ink-1);
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+  .section-h .badge.hot { background: rgba(255,107,26,0.15); color: var(--ember); }
+  .section-h .badge.q   { background: rgba(177,108,255,0.15); color: var(--quantum); }
+  .section-body { padding: 10px 12px; }
+
+  /* drone list */
+  .drone-row {
+    display: grid;
+    grid-template-columns: 14px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+    transition: background 0.12s;
+    user-select: none;
+  }
+  .drone-row:hover { background: var(--bg-2); }
+  .drone-row.selected {
+    background: linear-gradient(90deg, rgba(255,107,26,0.10), transparent);
+    border-left: 2px solid var(--ember);
+    padding-left: 10px;
+  }
+  .drone-row .swatch {
+    width: 10px; height: 10px;
+    border-radius: 1px;
+    box-shadow: 0 0 6px currentColor;
+  }
+  .drone-row .name {
+    font-weight: 500;
+    color: var(--ink-0);
+    letter-spacing: 0.04em;
+    font-size: 11.5px;
+  }
+  .drone-row .meta {
+    font-size: 9.5px;
+    color: var(--ink-2);
+    letter-spacing: 0.06em;
+    margin-top: 1px;
+  }
+  .drone-row .stat {
+    font-size: 10px;
+    color: var(--ink-1);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .drone-row .stat .pct { color: var(--signal); display: block; }
+  .drone-row .stat .nav { color: var(--quantum); display: block; font-size: 9px; letter-spacing: 0.1em; }
+  .drone-row .stat .nav.gps { color: var(--signal); }
+  .drone-row .check {
+    width: 12px; height: 12px;
+    border: 1px solid var(--ink-3);
+    background: var(--bg-2);
+    border-radius: 1px;
+    cursor: pointer;
+    display: inline-block;
+    position: relative;
+  }
+  .drone-row .check.on {
+    background: var(--ember);
+    border-color: var(--ember);
+  }
+  .drone-row .check.on::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border-radius: 1px;
+    background: var(--bg-0);
+  }
+
+  /* fire stats grid */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--line);
+  }
+  .stat-cell {
+    background: var(--bg-1);
+    padding: 10px 12px;
+  }
+  .stat-cell .k {
+    font-size: 9px; letter-spacing: 0.18em;
+    color: var(--ink-2); text-transform: uppercase;
+  }
+  .stat-cell .v {
+    font-size: 17px;
+    color: var(--ink-0);
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+    font-weight: 500;
+  }
+  .stat-cell .v small {
+    font-size: 10px;
+    color: var(--ink-2);
+    letter-spacing: 0.1em;
+    margin-left: 3px;
+  }
+  .stat-cell .v.fire { color: var(--ember); }
+  .stat-cell .v.amber { color: var(--amber); }
+  .stat-cell .v.signal { color: var(--signal); }
+  .stat-cell .v.quantum { color: var(--quantum); }
+
+  /* layer toggles */
+  .layer-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 0;
+    font-size: 11px;
+    color: var(--ink-1);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .layer-row:hover { color: var(--ink-0); }
+  .layer-row .lbl-sub {
+    font-size: 9px;
+    color: var(--ink-3);
+    letter-spacing: 0.12em;
+    margin-top: 1px;
+  }
+  .toggle {
+    width: 28px; height: 14px;
+    background: var(--bg-3);
+    border: 1px solid var(--line-hot);
+    border-radius: 7px;
+    position: relative;
+    transition: background 0.15s;
+    flex-shrink: 0;
+  }
+  .toggle::after {
+    content: ""; position: absolute;
+    top: 1px; left: 1px;
+    width: 10px; height: 10px;
+    background: var(--ink-3);
+    border-radius: 50%;
+    transition: all 0.15s;
+  }
+  .toggle.on { background: rgba(255,107,26,0.25); border-color: var(--ember); }
+  .toggle.on::after {
+    left: 15px;
+    background: var(--ember);
+    box-shadow: 0 0 6px var(--ember);
+  }
+  .toggle.q.on { background: rgba(177,108,255,0.25); border-color: var(--quantum); }
+  .toggle.q.on::after { background: var(--quantum); box-shadow: 0 0 6px var(--quantum); }
+
+  /* ============ CENTER MAP ============ */
+  .map-wrap {
+    position: relative;
+    background: var(--bg-0);
+    overflow: hidden;
+  }
+  #map, #globe {
+    position: absolute; inset: 0;
+    cursor: crosshair;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #globe {
+    cursor: grab;
+    background: radial-gradient(ellipse at 50% 50%, #0a1220 0%, #050810 40%, #02030a 100%);
+  }
+  #globe:active { cursor: grabbing; }
+  .map-hud {
+    position: absolute;
+    pointer-events: none;
+    color: var(--ink-1);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    z-index: 3;
+  }
+  .hud-tl { top: 12px; left: 14px; }
+  .hud-tr { top: 12px; right: 70px; text-align: right; }
+  .hud-bl { bottom: 14px; left: 14px; }
+  .hud-br { bottom: 14px; right: 14px; text-align: right; }
+
+  .hud-label {
+    color: var(--ink-2);
+    font-size: 9px;
+    letter-spacing: 0.22em;
+  }
+  .hud-value {
+    color: var(--ink-0);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hud-value.fire    { color: var(--ember); }
+  .hud-value.signal  { color: var(--signal); }
+  .hud-value.quantum { color: var(--quantum); }
+
+  .compass {
+    position: absolute;
+    top: 14px; right: 14px;
+    width: 44px; height: 44px;
+    border: 1px solid var(--line-hot);
+    border-radius: 50%;
+    background: rgba(11, 15, 20, 0.6);
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+    z-index: 3;
+  }
+  .compass::before {
+    content: "N";
+    position: absolute;
+    top: 2px; left: 50%;
+    transform: translateX(-50%);
+    color: var(--ember);
+    font-size: 9px;
+    font-weight: 700;
+  }
+  .compass-needle {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 1px; height: 16px;
+    background: var(--ember);
+    transform-origin: 50% 100%;
+    transform: translate(-50%, -100%) rotate(0deg);
+  }
+  .compass-needle::before {
+    content: "";
+    position: absolute;
+    top: -3px; left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 3px solid transparent;
+    border-right: 3px solid transparent;
+    border-bottom: 5px solid var(--ember);
+  }
+
+  /* map action buttons */
+  .map-actions {
+    position: absolute;
+    top: 70px; right: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 4;
+  }
+  .map-btn {
+    width: 44px; height: 44px;
+    background: rgba(17, 22, 29, 0.85);
+    border: 1px solid var(--line-hot);
+    border-radius: 3px;
+    color: var(--ink-1);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    transition: all 0.15s;
+  }
+  .map-btn:hover {
+    background: rgba(255,107,26,0.15);
+    border-color: var(--ember);
+    color: var(--ink-0);
+  }
+  .map-btn.active {
+    background: rgba(255,107,26,0.25);
+    border-color: var(--ember);
+    color: var(--amber);
+  }
+  .map-btn .ico {
+    font-size: 14px;
+    color: var(--ember);
+  }
+
+  /* ============ TIMELINE ============ */
+  .timeline {
+    grid-column: 1 / -1;
+    background: var(--bg-1);
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-rows: 28px 1fr 32px;
+    padding: 0;
+    position: relative;
+    z-index: 4;
+  }
+  .tl-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+    font-size: 9.5px;
+    letter-spacing: 0.22em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+  }
+  .tl-head .clock {
+    color: var(--amber);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+    font-weight: 500;
+  }
+  .tl-track {
+    position: relative;
+    margin: 0 14px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+  }
+  #timeline-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .tl-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    background: var(--bg-2);
+    border-top: 1px solid var(--line);
+  }
+  .tl-controls .btn {
+    background: var(--bg-3);
+    border: 1px solid var(--line-hot);
+    color: var(--ink-1);
+    padding: 4px 10px;
+    border-radius: 2px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition: all 0.12s;
+  }
+  .tl-controls .btn:hover {
+    border-color: var(--ember);
+    color: var(--ink-0);
+  }
+  .tl-controls .btn.primary {
+    background: var(--ember);
+    border-color: var(--ember);
+    color: var(--bg-0);
+    font-weight: 700;
+  }
+  .tl-controls .btn.primary:hover {
+    background: var(--amber);
+    border-color: var(--amber);
+  }
+  .tl-controls .btn.active {
+    background: rgba(255,107,26,0.2);
+    border-color: var(--ember);
+    color: var(--ember);
+  }
+  .tl-controls .speed-group {
+    display: flex; gap: 1px;
+    background: var(--line);
+    padding: 1px;
+    border-radius: 2px;
+  }
+  .tl-controls .speed-group .btn {
+    border: 0;
+    border-radius: 0;
+    padding: 3px 8px;
+    background: var(--bg-3);
+  }
+  .tl-controls .sep {
+    width: 1px; height: 14px;
+    background: var(--line-hot);
+  }
+  .tl-controls .label {
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+  }
+
+  /* ============ INSPECTOR ============ */
+  .inspector-empty {
+    padding: 30px 16px;
+    color: var(--ink-3);
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    text-align: center;
+  }
+  .insp-head {
+    padding: 14px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .insp-head .id {
+    font-size: 9.5px;
+    letter-spacing: 0.22em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+  }
+  .insp-head .name {
+    font-size: 16px;
+    color: var(--ink-0);
+    margin-top: 2px;
+    letter-spacing: 0.04em;
+    font-weight: 500;
+  }
+  .insp-head .name .swatch {
+    display: inline-block;
+    width: 10px; height: 10px;
+    margin-right: 8px;
+    border-radius: 1px;
+    box-shadow: 0 0 6px currentColor;
+    vertical-align: middle;
+  }
+  .insp-head .role {
+    font-size: 10px;
+    color: var(--ink-2);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+  .insp-row {
+    display: flex; justify-content: space-between;
+    padding: 6px 14px;
+    border-bottom: 1px dashed var(--line);
+    font-size: 11px;
+  }
+  .insp-row .k {
+    color: var(--ink-2);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-size: 10px;
+  }
+  .insp-row .v {
+    color: var(--ink-0);
+    font-variant-numeric: tabular-nums;
+  }
+  .insp-row .v.fire    { color: var(--ember); }
+  .insp-row .v.signal  { color: var(--signal); }
+  .insp-row .v.quantum { color: var(--quantum); }
+  .insp-row .v.warn    { color: var(--amber); }
+
+  /* mini chart */
+  .mini-chart {
+    height: 50px;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    margin: 10px 14px;
+    position: relative;
+  }
+  .mini-chart canvas {
+    width: 100%; height: 100%;
+    display: block;
+  }
+  .mini-chart .lbl {
+    position: absolute;
+    top: 4px; left: 6px;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+
+  /* compare modal */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(7, 9, 12, 0.85);
+    backdrop-filter: blur(6px);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--bg-1);
+    border: 1px solid var(--line-hot);
+    width: 880px;
+    max-width: 96vw;
+    max-height: 88vh;
+    overflow-y: auto;
+    box-shadow:
+      0 0 0 1px rgba(255,107,26,0.15),
+      0 30px 80px rgba(0,0,0,0.7);
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .modal-head .ttl {
+    font-family: "Major Mono Display", monospace;
+    font-size: 13px;
+    letter-spacing: 0.16em;
+    color: var(--ink-0);
+  }
+  .modal-head .sub {
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+  .modal-head .x {
+    background: var(--bg-3);
+    border: 1px solid var(--line-hot);
+    color: var(--ink-1);
+    padding: 4px 12px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+  }
+  .modal-head .x:hover {
+    color: var(--ink-0);
+    border-color: var(--ember);
+  }
+  .modal-body { padding: 18px; }
+  .compare-table {
+    display: grid;
+    grid-template-columns: 180px repeat(var(--cols, 2), 1fr);
+    gap: 0;
+    background: var(--line);
+    margin-bottom: 18px;
+  }
+  .ctab-h, .ctab-c {
+    background: var(--bg-1);
+    padding: 10px 12px;
+    font-size: 11px;
+  }
+  .ctab-h {
+    font-size: 9.5px;
+    letter-spacing: 0.18em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    background: var(--bg-2);
+  }
+  .ctab-c .bar-wrap {
+    height: 6px;
+    background: var(--bg-3);
+    border-radius: 1px;
+    margin-top: 4px;
+    overflow: hidden;
+    position: relative;
+  }
+  .ctab-c .bar {
+    height: 100%;
+    transition: width 0.3s ease;
+  }
+  .ctab-c .v {
+    color: var(--ink-0);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  .ctab-c .v.win  { color: var(--signal); }
+  .ctab-c .v.lose { color: var(--ember); }
+
+  /* nasa gap mapping */
+  .gap-list {
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    padding: 12px 14px;
+    font-size: 10.5px;
+    line-height: 1.7;
+    color: var(--ink-1);
+  }
+  .gap-list .h {
+    font-size: 9.5px;
+    letter-spacing: 0.22em;
+    color: var(--quantum);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .gap-list .item {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 10px;
+    padding: 3px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .gap-list .item:last-child { border-bottom: 0; }
+  .gap-list .gap { color: var(--ink-2); font-size: 10px; }
+  .gap-list .sol { color: var(--signal); font-size: 10px; }
+
+  /* primary CTA buttons */
+  .cta-row {
+    display: flex; gap: 8px;
+    padding: 10px 12px;
+  }
+  .cta {
+    flex: 1;
+    background: var(--bg-3);
+    border: 1px solid var(--line-hot);
+    color: var(--ink-1);
+    padding: 8px 10px;
+    border-radius: 2px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    transition: all 0.12s;
+    text-align: center;
+  }
+  .cta:hover {
+    border-color: var(--ember);
+    color: var(--ink-0);
+    background: var(--bg-4);
+  }
+  .cta.primary {
+    background: linear-gradient(180deg, var(--ember), var(--ember-2));
+    border-color: var(--ember);
+    color: var(--bg-0);
+    font-weight: 700;
+  }
+  .cta.primary:hover {
+    background: linear-gradient(180deg, var(--amber-2), var(--amber));
+  }
+  .cta.q {
+    background: rgba(177,108,255,0.1);
+    border-color: var(--quantum);
+    color: var(--quantum-2);
+  }
+  .cta.q:hover {
+    background: rgba(177,108,255,0.25);
+  }
+  .cta:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* sim status pill */
+  .sim-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    background: var(--bg-3);
+    border: 1px solid var(--line-hot);
+    border-radius: 10px;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    color: var(--ink-1);
+    text-transform: uppercase;
+  }
+  .sim-pill .d {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--signal);
+    box-shadow: 0 0 6px var(--signal);
+  }
+  .sim-pill.q .d { background: var(--quantum); box-shadow: 0 0 6px var(--quantum); }
+  .sim-pill.f .d { background: var(--ember); box-shadow: 0 0 6px var(--ember); }
+
+  /* toast */
+  .toast {
+    position: fixed;
+    bottom: 150px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--bg-2);
+    border: 1px solid var(--ember);
+    color: var(--ink-0);
+    padding: 10px 18px;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    border-radius: 2px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s;
+    z-index: 200;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  .toast.q { border-color: var(--quantum); }
+  .toast.s { border-color: var(--signal); }
+
+  /* boot screen */
+  .boot {
+    position: fixed; inset: 0;
+    background: var(--bg-0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    transition: opacity 0.5s;
+  }
+  .boot.hidden { opacity: 0; pointer-events: none; visibility: hidden; }
+  .boot-inner {
+    text-align: center;
+    color: var(--ink-1);
+  }
+  .boot-logo {
+    font-family: "Major Mono Display", monospace;
+    font-size: 28px;
+    letter-spacing: 0.2em;
+    color: var(--ember);
+    margin-bottom: 14px;
+    text-shadow: 0 0 30px rgba(255,107,26,0.5);
+  }
+  .boot-sub {
+    font-size: 10px;
+    letter-spacing: 0.32em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    margin-bottom: 30px;
+  }
+  .boot-log {
+    font-size: 10.5px;
+    color: var(--signal);
+    text-align: left;
+    width: 480px;
+    max-width: 90vw;
+    line-height: 1.8;
+    height: 200px;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+  }
+  .boot-log .err { color: var(--ember); }
+  .boot-log .ok  { color: var(--signal); }
+  .boot-log .q   { color: var(--quantum); }
+  .boot-log .w   { color: var(--amber); }
+
+  /* firms input modal */
+  .firms-modal {
+    position: fixed; inset: 0;
+    background: rgba(7, 9, 12, 0.92);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1100;
+    backdrop-filter: blur(6px);
+  }
+  .firms-modal.open { display: flex; }
+  .firms-card {
+    background: var(--bg-1);
+    border: 1px solid var(--line-hot);
+    padding: 24px 28px;
+    width: 540px;
+    max-width: 92vw;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.7);
+  }
+  .firms-card h3 {
+    font-family: "Major Mono Display", monospace;
+    font-size: 14px;
+    letter-spacing: 0.18em;
+    color: var(--ember);
+    margin: 0 0 4px 0;
+  }
+  .firms-card .sub {
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    margin-bottom: 18px;
+  }
+  .firms-card p {
+    font-size: 11px;
+    line-height: 1.7;
+    color: var(--ink-1);
+    margin: 8px 0;
+  }
+  .firms-card a {
+    color: var(--amber);
+    text-decoration: none;
+    border-bottom: 1px dashed var(--amber);
+  }
+  .firms-card input {
+    background: var(--bg-2);
+    border: 1px solid var(--line-hot);
+    color: var(--ink-0);
+    padding: 10px 12px;
+    width: 100%;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    margin: 12px 0;
+    border-radius: 2px;
+  }
+  .firms-card input:focus {
+    outline: 0;
+    border-color: var(--ember);
+    box-shadow: 0 0 0 1px rgba(255,107,26,0.3);
+  }
+  .firms-card .row {
+    display: flex; gap: 10px;
+  }
+  .firms-card .row .cta { flex: 1; }
+  .firms-card .small {
+    font-size: 9.5px;
+    color: var(--ink-3);
+    letter-spacing: 0.1em;
+    margin-top: 14px;
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<!-- Boot screen -->
+<div class="boot" id="boot">
+  <div class="boot-inner">
+    <div class="boot-logo">WFD-OS</div>
+    <div class="boot-sub">Wildfire Drone Operating System · NASA SBIR FY2025</div>
+    <div class="boot-log" id="boot-log"></div>
+  </div>
+</div>
+
+<!-- FIRMS API key prompt -->
+<div class="firms-modal" id="firms-modal">
+  <div class="firms-card">
+    <h3>NASA FIRMS Live Data</h3>
+    <div class="sub">Real-time satellite hotspot integration</div>
+    <p>WFD-OS pulls <strong style="color:var(--signal)">live VIIRS NOAA-20 / NOAA-21 / S-NPP and MODIS hotspot detections</strong> from NASA FIRMS — fires detected in the last 48 hours over the western US, updated within ~60 seconds of satellite overpass.</p>
+    <p>A demo MAP_KEY has been pre-loaded below. <span style="color:var(--ember)">Click <strong>Connect Live FIRMS</strong> to pull real-time data right now.</span> Or use your own free key from <a href="https://firms.modaps.eosdis.nasa.gov/api/map_key/" target="_blank">firms.modaps.eosdis.nasa.gov/api/map_key/</a></p>
+    <input type="text" id="firms-key" value="da2a2381a86e5dac741d997bde3ef3c1" placeholder="paste MAP_KEY here · or skip to use synthetic + sample FIRMS replay" autocomplete="off" />
+    <div class="row">
+      <button class="cta primary" id="firms-go">Connect Live FIRMS</button>
+      <button class="cta" id="firms-skip">Skip · Use Sample Replay</button>
+    </div>
+    <div class="small">Your MAP_KEY stays in your browser. WFD-OS calls FIRMS direct from your machine via a CORS proxy fallback (corsproxy.io) since FIRMS doesn't yet send CORS headers. No data leaves to our servers — there are no servers.</div>
+  </div>
+</div>
+
+<!-- Main app -->
+<div class="app">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark"></div>
+      <div class="brand-text">
+        WFD-OS
+        <small>WILDFIRE · DRONE · OS</small>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <div class="meta-cell">
+        <div class="k">Incident</div>
+        <div class="v" id="meta-incident">Synthetic · Morrill Fire</div>
+      </div>
+      <div class="meta-cell">
+        <div class="k">Sim Time</div>
+        <div class="v" id="meta-time">T+00:00:00</div>
+      </div>
+      <div class="meta-cell">
+        <div class="k">Wind</div>
+        <div class="v warn" id="meta-wind">SW 8.2 m/s · G14</div>
+      </div>
+      <div class="meta-cell">
+        <div class="k">Fire State</div>
+        <div class="v fire" id="meta-fire">SPREADING · 0 ac</div>
+      </div>
+      <div class="meta-cell">
+        <div class="k">Active UAS</div>
+        <div class="v signal" id="meta-uas">3 · NOMINAL</div>
+      </div>
+      <div class="meta-cell">
+        <div class="k">Q-Nav</div>
+        <div class="v quantum" id="meta-qnav">GPS LOCKED</div>
+      </div>
+      <div class="meta-cell">
+        <div class="k">RL Reward</div>
+        <div class="v signal" id="meta-rl">+0.00</div>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <span class="dot firms" id="firms-dot"></span>
+      <span id="firms-label">FIRMS · OFFLINE</span>
+    </div>
+    <div class="topbar-status">
+      <span class="dot"></span>
+      <span>UPLINK · NOMINAL</span>
+    </div>
+  </div>
+
+  <!-- LEFT PANEL -->
+  <div class="panel-l">
+    <div class="section">
+      <div class="section-h">
+        Drones
+        <span class="badge" id="drone-count">3</span>
+      </div>
+      <div id="drone-list"></div>
+      <div class="cta-row">
+        <button class="cta primary" id="btn-new-plan">+ New Plan</button>
+        <button class="cta" id="btn-compare">Compare</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-h">
+        Fire Telemetry
+        <span class="badge hot">LIVE</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-cell">
+          <div class="k">Acres</div>
+          <div class="v fire" id="stat-acres">0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Perim · km</div>
+          <div class="v amber" id="stat-perim">0.0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Burning</div>
+          <div class="v fire" id="stat-burning">0 <small>vox</small></div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Heating</div>
+          <div class="v amber" id="stat-heating">0 <small>vox</small></div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Extinguished</div>
+          <div class="v signal" id="stat-extinguished">0 <small>vox</small></div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Hotspots</div>
+          <div class="v fire" id="stat-hotspots">0 <small>obs</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-h">
+        Layers
+        <span class="badge">8</span>
+      </div>
+      <div class="section-body">
+        <div class="layer-row" data-layer="firms">
+          <div>
+            FIRMS Hotspots
+            <div class="lbl-sub">NASA · VIIRS / MODIS</div>
+          </div>
+          <div class="toggle on" id="tog-firms"></div>
+        </div>
+        <div class="layer-row" data-layer="firestate">
+          <div>
+            Fire-State Voxels
+            <div class="lbl-sub">5-state · WFD-OS L0</div>
+          </div>
+          <div class="toggle on" id="tog-firestate"></div>
+        </div>
+        <div class="layer-row" data-layer="perimeter">
+          <div>
+            Perimeter
+            <div class="lbl-sub">Cellular automaton</div>
+          </div>
+          <div class="toggle on" id="tog-perimeter"></div>
+        </div>
+        <div class="layer-row" data-layer="fuel">
+          <div>
+            Fuel Model
+            <div class="lbl-sub">Anderson · 13-class</div>
+          </div>
+          <div class="toggle on" id="tog-fuel"></div>
+        </div>
+        <div class="layer-row" data-layer="terrain">
+          <div>
+            Terrain
+            <div class="lbl-sub">Contour · 20m</div>
+          </div>
+          <div class="toggle on" id="tog-terrain"></div>
+        </div>
+        <div class="layer-row" data-layer="wind">
+          <div>
+            Wind Field
+            <div class="lbl-sub">HRRR · 3km</div>
+          </div>
+          <div class="toggle on" id="tog-wind"></div>
+        </div>
+        <div class="layer-row" data-layer="qnav">
+          <div>
+            Q-Nav · Mag Anomaly
+            <div class="lbl-sub">SandboxAQ AQNav</div>
+          </div>
+          <div class="toggle q" id="tog-qnav"></div>
+        </div>
+        <div class="layer-row" data-layer="hotspots">
+          <div>
+            Synthetic Hotspots
+            <div class="lbl-sub">Sim · 1hr decay</div>
+          </div>
+          <div class="toggle on" id="tog-hotspots"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-h">
+        Q-Nav State
+        <span class="badge q">SBIR</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-cell">
+          <div class="k">Mode</div>
+          <div class="v signal" id="qn-mode">GPS</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Drift</div>
+          <div class="v quantum" id="qn-drift">0.0 m</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Mag Match</div>
+          <div class="v quantum" id="qn-match">— nT</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">PNT Conf</div>
+          <div class="v signal" id="qn-conf">100 %</div>
+        </div>
+      </div>
+      <div class="cta-row">
+        <button class="cta q" id="btn-gps-deny">Trigger GPS-Denied Drill</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER MAP -->
+  <div class="map-wrap">
+    <canvas id="globe"></canvas>
+    <canvas id="map" style="display:none"></canvas>
+
+    <div class="map-hud hud-tl">
+      <div class="hud-label">SECTOR</div>
+      <div class="hud-value" id="hud-sector">41.72°N · 103.40°W</div>
+      <div class="hud-label" style="margin-top:4px">VIEW</div>
+      <div class="hud-value" id="hud-view">SCALE 1:25K · LOCAL FRAME</div>
+    </div>
+
+    <div class="map-hud hud-tr" style="right: 70px;">
+      <div class="hud-label">CURSOR</div>
+      <div class="hud-value" id="hud-cursor">— · —</div>
+      <div class="hud-label" style="margin-top:4px">FUEL</div>
+      <div class="hud-value" id="hud-fuel">—</div>
+    </div>
+
+    <div class="compass">
+      <div class="compass-needle"></div>
+    </div>
+
+    <div class="map-actions">
+      <button class="map-btn" id="m-zoom-in" title="Zoom in"><span class="ico">+</span></button>
+      <button class="map-btn" id="m-zoom-out" title="Zoom out"><span class="ico">−</span></button>
+      <button class="map-btn" id="m-recenter" title="Recenter"><span class="ico">⌂</span>HOME</button>
+      <button class="map-btn" id="m-mode" title="Toggle Globe / Tactical 2D">🌐 GLOBE</button>
+      <button class="map-btn" id="m-tactical" title="Tactical mode">RL</button>
+    </div>
+
+    <div class="map-hud hud-bl">
+      <div class="hud-label">SIM ENGINE</div>
+      <div class="hud-value signal" id="hud-engine">WFD-OS · 2 Hz · OK</div>
+      <div class="hud-label" style="margin-top:4px">DECISION</div>
+      <div class="hud-value fire" id="hud-decision">RULE-BASED</div>
+    </div>
+
+    <div class="map-hud hud-br">
+      <span class="sim-pill f"><span class="d"></span><span id="pill-fire">FIRE SIM</span></span>
+      <br><br>
+      <span class="sim-pill q"><span class="d"></span><span id="pill-qnav">Q-NAV</span></span>
+      <br><br>
+      <span class="sim-pill"><span class="d"></span><span id="pill-rl">RL AGENT</span></span>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="panel-r">
+    <div class="section">
+      <div class="section-h">
+        Inspector
+        <span class="badge" id="insp-badge">SELECT</span>
+      </div>
+      <div id="inspector">
+        <div class="inspector-empty">SELECT A DRONE · OR · A PLAN</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-h">
+        RL Reward · Q-Learning
+        <span class="badge q">L7</span>
+      </div>
+      <div class="mini-chart">
+        <div class="lbl">REWARD · 60s WINDOW</div>
+        <canvas id="rl-chart"></canvas>
+      </div>
+      <div class="insp-row">
+        <span class="k">Cumulative</span>
+        <span class="v signal" id="rl-cum">+0.0</span>
+      </div>
+      <div class="insp-row">
+        <span class="k">Episode</span>
+        <span class="v" id="rl-ep">1</span>
+      </div>
+      <div class="insp-row">
+        <span class="k">Epsilon (ε)</span>
+        <span class="v" id="rl-eps">0.30</span>
+      </div>
+      <div class="insp-row">
+        <span class="k">Q-table size</span>
+        <span class="v" id="rl-qsize">0</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-h">
+        Fire State Counts
+        <span class="badge hot">VOXEL</span>
+      </div>
+      <div class="mini-chart" style="height: 60px;">
+        <div class="lbl">STATE TIMELINE</div>
+        <canvas id="state-chart"></canvas>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-h">
+        NASA SBIR Coverage
+        <span class="badge q">FY25 · 86</span>
+      </div>
+      <div class="section-body" style="padding: 12px 14px;">
+        <div style="font-size: 10px; line-height: 1.7; color: var(--ink-1);">
+          <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);">
+            <span style="color:var(--ink-2)">GPS-degraded nav</span>
+            <span style="color:var(--signal)">✓ Q-NAV</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);">
+            <span style="color:var(--ink-2)">Night ops</span>
+            <span style="color:var(--signal)">✓ THERMAL</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);">
+            <span style="color:var(--ink-2)">Persistent monitoring</span>
+            <span style="color:var(--signal)">✓ 24/7 LOOP</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);">
+            <span style="color:var(--ink-2)">Common op picture</span>
+            <span style="color:var(--signal)">✓ THIS UI</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);">
+            <span style="color:var(--ink-2)">Multi-mission plan</span>
+            <span style="color:var(--signal)">✓ COMPARE</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;padding:3px 0;">
+            <span style="color:var(--ink-2)">UTM extension</span>
+            <span style="color:var(--signal)">✓ PLAN BUS</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TIMELINE -->
+  <div class="timeline">
+    <div class="tl-head">
+      <div>TIMELINE · 12H REPLAY · CELLULAR AUTOMATON + Q-LEARNING</div>
+      <div class="clock" id="tl-clock">2026-03-12 · 18:00:00 UTC</div>
+    </div>
+    <div class="tl-track" id="tl-track">
+      <canvas id="timeline-canvas"></canvas>
+    </div>
+    <div class="tl-controls">
+      <button class="btn primary" id="btn-play">▶ PLAY</button>
+      <div class="sep"></div>
+      <span class="label">Speed</span>
+      <div class="speed-group" id="speed-group">
+        <button class="btn" data-speed="1">1×</button>
+        <button class="btn active" data-speed="60">60×</button>
+        <button class="btn" data-speed="300">300×</button>
+        <button class="btn" data-speed="900">900×</button>
+      </div>
+      <div class="sep"></div>
+      <span class="label">T</span>
+      <span class="clock" id="tl-now-clock" style="color:var(--ember);">+00:00:00</span>
+      <div class="sep"></div>
+      <button class="btn" id="btn-reset">RESET</button>
+      <button class="btn" id="btn-firms-refresh">↻ FIRMS</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ============================================================
+     WFD-OS · ENGINE + UI · vanilla JS · zero deps
+     ============================================================ -->
+<script>
+/* ==== PLACEHOLDER: SCRIPT WILL BE INJECTED IN FOLLOWUP STEP ==== */
+</script>
+
+</body>
+</html>

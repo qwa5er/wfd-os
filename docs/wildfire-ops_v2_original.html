@@ -1,0 +1,2274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WILDFIRE OPS · MORRILL FIRE — Stage 0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Major+Mono+Display&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg-0:        #07090c;
+    --bg-1:        #0b0f14;
+    --bg-2:        #11161d;
+    --bg-3:        #161d27;
+    --line:        #1f2934;
+    --line-hot:    #2e3d50;
+    --ink-0:       #e6ecf2;
+    --ink-1:       #aab4c0;
+    --ink-2:       #6c7787;
+    --ink-3:       #3d4754;
+    --amber:       #ffb547;
+    --amber-2:     #ffd07a;
+    --ember:       #ff6b1a;
+    --ember-2:     #ff3b16;
+    --blood:       #c4232a;
+    --signal:      #5be3b1;
+    --radar:       #2dd4a8;
+    --ice:         #6fb8ff;
+    --warn:        #ffd23f;
+    --grid:        rgba(120, 200, 170, 0.06);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg-0);
+    color: var(--ink-0);
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.45;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* subtle CRT-ish atmosphere */
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(255,107,26,0.06), transparent 60%),
+      radial-gradient(ellipse at 100% 100%, rgba(45,212,168,0.05), transparent 50%);
+    z-index: 1;
+  }
+  body::after {
+    content: "";
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(
+      0deg, rgba(255,255,255,0.012) 0 1px, transparent 1px 3px
+    );
+    z-index: 2;
+    mix-blend-mode: overlay;
+  }
+
+  /* ============ APP LAYOUT ============ */
+  .app {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: 280px 1fr 320px;
+    grid-template-rows: 44px 1fr 120px;
+    height: 100vh;
+    gap: 0;
+  }
+
+  .topbar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: stretch;
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 16px;
+    border-right: 1px solid var(--line);
+    min-width: 280px;
+  }
+  .brand .mark {
+    width: 22px; height: 22px;
+    border-radius: 2px;
+    background:
+      conic-gradient(from 200deg, var(--ember-2), var(--amber), var(--ember-2));
+    box-shadow: 0 0 12px rgba(255,107,26,0.5), inset 0 0 6px rgba(0,0,0,0.4);
+    position: relative;
+  }
+  .brand .mark::after {
+    content: ""; position: absolute; inset: 4px;
+    background: var(--bg-1);
+    border-radius: 1px;
+  }
+  .brand .mark::before {
+    content: ""; position: absolute; inset: 8px;
+    background: var(--ember);
+    border-radius: 1px;
+    animation: pulse-ember 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse-ember {
+    0%, 100% { opacity: 0.6; }
+    50%      { opacity: 1; box-shadow: 0 0 6px var(--ember); }
+  }
+  .brand-text {
+    font-family: "Major Mono Display", "JetBrains Mono", monospace;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    color: var(--ink-0);
+  }
+  .brand-text small {
+    display: block;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.18em;
+    color: var(--ink-2);
+    margin-top: 1px;
+  }
+
+  .topbar-meta {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 22px;
+    color: var(--ink-1);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+  }
+  .meta-cell { display: flex; flex-direction: column; gap: 1px; }
+  .meta-cell .k { color: var(--ink-2); font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; }
+  .meta-cell .v { color: var(--ink-0); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .meta-cell .v.warn { color: var(--amber); }
+  .meta-cell .v.fire { color: var(--ember); }
+
+  .topbar-status {
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 16px;
+    border-left: 1px solid var(--line);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    color: var(--ink-1);
+    text-transform: uppercase;
+  }
+  .topbar-status .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--signal);
+    box-shadow: 0 0 8px var(--signal);
+    animation: pulse-dot 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.4; }
+  }
+
+  /* ============ LEFT PANEL ============ */
+  .panel-l {
+    background: var(--bg-1);
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-r {
+    background: var(--bg-1);
+    border-left: 1px solid var(--line);
+    overflow-y: auto;
+  }
+
+  .section {
+    border-bottom: 1px solid var(--line);
+  }
+  .section-h {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 14px;
+    font-size: 9.5px;
+    letter-spacing: 0.22em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .section-h .badge {
+    background: var(--bg-3);
+    color: var(--ink-1);
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+  .section-body { padding: 10px 12px; }
+
+  /* drone list */
+  .drone-row {
+    display: grid;
+    grid-template-columns: 14px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+    transition: background 0.12s;
+    user-select: none;
+  }
+  .drone-row:hover { background: var(--bg-2); }
+  .drone-row.selected {
+    background: linear-gradient(90deg, rgba(255,107,26,0.10), transparent);
+    border-left: 2px solid var(--ember);
+    padding-left: 10px;
+  }
+  .drone-row .swatch {
+    width: 10px; height: 10px;
+    border-radius: 1px;
+    box-shadow: 0 0 6px currentColor;
+  }
+  .drone-row .name {
+    font-weight: 500;
+    color: var(--ink-0);
+    letter-spacing: 0.04em;
+  }
+  .drone-row .meta {
+    font-size: 9.5px;
+    color: var(--ink-2);
+    letter-spacing: 0.06em;
+  }
+  .drone-row .stat {
+    font-size: 10px;
+    color: var(--ink-1);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .drone-row .stat .pct {
+    color: var(--signal);
+    display: block;
+  }
+  .drone-row .check {
+    width: 12px; height: 12px;
+    border: 1px solid var(--ink-3);
+    background: var(--bg-2);
+    border-radius: 1px;
+    cursor: pointer;
+    display: inline-block;
+    position: relative;
+  }
+  .drone-row .check.on {
+    background: var(--ember);
+    border-color: var(--ember);
+  }
+  .drone-row .check.on::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border-radius: 1px;
+    background: var(--bg-0);
+  }
+
+  /* fire stats */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--line);
+  }
+  .stat-cell {
+    background: var(--bg-1);
+    padding: 10px 12px;
+  }
+  .stat-cell .k {
+    font-size: 9px; letter-spacing: 0.18em;
+    color: var(--ink-2); text-transform: uppercase;
+  }
+  .stat-cell .v {
+    font-size: 17px;
+    color: var(--ink-0);
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+    font-weight: 500;
+  }
+  .stat-cell .v small {
+    font-size: 10px;
+    color: var(--ink-2);
+    letter-spacing: 0.1em;
+    margin-left: 3px;
+  }
+  .stat-cell .v.fire { color: var(--ember); }
+  .stat-cell .v.amber { color: var(--amber); }
+  .stat-cell .v.signal { color: var(--signal); }
+
+  /* layer toggles */
+  .layer-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 0;
+    font-size: 11px;
+    color: var(--ink-1);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .layer-row:hover { color: var(--ink-0); }
+  .toggle {
+    width: 28px; height: 14px;
+    background: var(--bg-3);
+    border: 1px solid var(--line-hot);
+    border-radius: 7px;
+    position: relative;
+    transition: background 0.15s;
+  }
+  .toggle::after {
+    content: ""; position: absolute;
+    top: 1px; left: 1px;
+    width: 10px; height: 10px;
+    background: var(--ink-3);
+    border-radius: 50%;
+    transition: all 0.15s;
+  }
+  .toggle.on { background: rgba(255,107,26,0.25); border-color: var(--ember); }
+  .toggle.on::after {
+    left: 15px;
+    background: var(--ember);
+    box-shadow: 0 0 6px var(--ember);
+  }
+
+  /* ============ CENTER MAP ============ */
+  .map-wrap {
+    position: relative;
+    background: var(--bg-0);
+    overflow: hidden;
+  }
+  #map {
+    position: absolute; inset: 0;
+    cursor: crosshair;
+    display: block;
+  }
+  .map-hud {
+    position: absolute;
+    pointer-events: none;
+    color: var(--ink-1);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .hud-tl { top: 12px; left: 14px; }
+  .hud-tr { top: 12px; right: 14px; text-align: right; }
+  .hud-bl { bottom: 12px; left: 14px; }
+  .hud-br { bottom: 12px; right: 14px; text-align: right; }
+
+  .hud-label {
+    color: var(--ink-2);
+    font-size: 9px;
+    letter-spacing: 0.22em;
+  }
+  .hud-value {
+    color: var(--ink-0);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hud-value.fire { color: var(--ember); }
+  .hud-value.signal { color: var(--signal); }
+
+  .compass {
+    position: absolute;
+    top: 14px; right: 14px;
+    width: 44px; height: 44px;
+    border: 1px solid var(--line-hot);
+    border-radius: 50%;
+    background: rgba(11, 15, 20, 0.6);
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+  }
+  .compass::before {
+    content: "N";
+    position: absolute;
+    top: 2px; left: 50%;
+    transform: translateX(-50%);
+    color: var(--ember);
+    font-size: 9px;
+    font-weight: 700;
+  }
+  .compass-needle {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 1px; height: 16px;
+    background: var(--ember);
+    transform-origin: 50% 100%;
+    transform: translate(-50%, -100%) rotate(0deg);
+  }
+  .compass-needle::before {
+    content: "";
+    position: absolute;
+    top: -3px; left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 3px solid transparent;
+    border-right: 3px solid transparent;
+    border-bottom: 4px solid var(--ember);
+  }
+
+  .crosshair-readout {
+    position: absolute;
+    bottom: 12px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(7, 9, 12, 0.8);
+    border: 1px solid var(--line);
+    padding: 4px 10px;
+    color: var(--ink-1);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+  }
+  .crosshair-readout .v { color: var(--ink-0); font-variant-numeric: tabular-nums; }
+
+  .legend {
+    position: absolute;
+    top: 14px; left: 14px;
+    background: rgba(7, 9, 12, 0.78);
+    border: 1px solid var(--line);
+    padding: 8px 11px;
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+  }
+  .legend-title {
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .legend-row {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 10px;
+    color: var(--ink-1);
+    letter-spacing: 0.04em;
+    margin: 3px 0;
+  }
+  .legend-swatch {
+    width: 12px; height: 8px;
+    border-radius: 1px;
+  }
+
+  .new-plan-banner {
+    position: absolute;
+    top: 14px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255, 107, 26, 0.92);
+    color: #1a0d05;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    padding: 6px 14px;
+    border-radius: 1px;
+    box-shadow: 0 2px 16px rgba(255,107,26,0.4);
+    display: none;
+    pointer-events: none;
+  }
+  .new-plan-banner.on { display: block; animation: banner-pulse 1.6s ease-in-out infinite; }
+  @keyframes banner-pulse {
+    0%, 100% { box-shadow: 0 2px 16px rgba(255,107,26,0.4); }
+    50%      { box-shadow: 0 2px 28px rgba(255,107,26,0.7); }
+  }
+
+  /* ============ TIMELINE ============ */
+  .timeline {
+    grid-column: 1 / -1;
+    background: var(--bg-1);
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 280px 1fr 320px;
+  }
+  .tl-controls {
+    border-right: 1px solid var(--line);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    justify-content: center;
+  }
+  .tl-time {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ember);
+    letter-spacing: 0.04em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 12px rgba(255,107,26,0.4);
+  }
+  .tl-time small {
+    color: var(--ink-2);
+    font-weight: 400;
+    font-size: 10px;
+    margin-left: 6px;
+    letter-spacing: 0.18em;
+  }
+  .tl-elapsed {
+    font-size: 10px;
+    color: var(--ink-2);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .tl-elapsed span { color: var(--ink-0); font-variant-numeric: tabular-nums; }
+
+  .tl-track {
+    padding: 14px 22px 12px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    justify-content: center;
+    position: relative;
+  }
+  .tl-bar {
+    position: relative;
+    height: 36px;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .tl-bar-fill {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    background: linear-gradient(90deg,
+      rgba(255,107,26,0.08),
+      rgba(255,107,26,0.22));
+    border-right: 1px solid var(--ember);
+    width: 0%;
+    transition: width 0.05s linear;
+    pointer-events: none;
+  }
+  .tl-bar-ticks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .tl-bar-tick {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 1px;
+    background: var(--line);
+  }
+  .tl-bar-tick.major { background: var(--line-hot); }
+  .tl-bar-tick-label {
+    position: absolute;
+    top: 50%;
+    transform: translate(4px, -50%);
+    font-size: 9px;
+    color: var(--ink-2);
+    letter-spacing: 0.1em;
+    pointer-events: none;
+  }
+  .tl-bar-event {
+    position: absolute;
+    top: 50%; transform: translate(-50%, -50%);
+    width: 6px; height: 6px;
+    background: var(--amber);
+    border-radius: 50%;
+    box-shadow: 0 0 6px var(--amber);
+    pointer-events: none;
+  }
+  .tl-bar-cursor {
+    position: absolute;
+    top: -2px; bottom: -2px;
+    width: 2px;
+    background: var(--ember);
+    box-shadow: 0 0 8px var(--ember);
+    transform: translateX(-1px);
+    pointer-events: none;
+  }
+  .tl-buttons {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .btn {
+    background: var(--bg-2);
+    border: 1px solid var(--line-hot);
+    color: var(--ink-1);
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    padding: 6px 10px;
+    cursor: pointer;
+    transition: all 0.1s;
+    border-radius: 1px;
+    font-weight: 500;
+  }
+  .btn:hover { background: var(--bg-3); color: var(--ink-0); }
+  .btn.active {
+    background: var(--ember);
+    border-color: var(--ember);
+    color: #1a0d05;
+  }
+  .btn.play {
+    background: var(--bg-3);
+    color: var(--signal);
+    border-color: var(--line-hot);
+    width: 36px;
+    padding: 6px 0;
+    text-align: center;
+  }
+  .btn.play.playing {
+    color: var(--ember);
+    border-color: var(--ember);
+  }
+  .btn.danger:hover { color: var(--ember); border-color: var(--ember); }
+  .btn.primary {
+    background: var(--ember);
+    color: #1a0d05;
+    border-color: var(--ember);
+  }
+  .btn.primary:hover { background: var(--amber); border-color: var(--amber); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .tl-actions {
+    border-left: 1px solid var(--line);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    justify-content: center;
+  }
+  .tl-actions .btn { width: 100%; text-align: center; }
+
+  /* ============ INSPECTOR ============ */
+  .inspector-empty {
+    padding: 32px 18px;
+    color: var(--ink-2);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-align: center;
+  }
+  .inspector-empty .glyph {
+    font-size: 28px;
+    color: var(--ink-3);
+    margin-bottom: 10px;
+    letter-spacing: 0;
+  }
+
+  .insp-header {
+    padding: 14px 14px 10px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-2);
+  }
+  .insp-name {
+    font-size: 16px;
+    color: var(--ink-0);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .insp-name .badge {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    box-shadow: 0 0 6px currentColor;
+  }
+  .insp-call {
+    font-size: 10px;
+    color: var(--ink-2);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-top: 3px;
+  }
+
+  .insp-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--line);
+  }
+  .insp-cell {
+    background: var(--bg-1);
+    padding: 11px 13px;
+  }
+  .insp-cell .k {
+    font-size: 9px;
+    color: var(--ink-2);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+  .insp-cell .v {
+    font-size: 14px;
+    color: var(--ink-0);
+    margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  .insp-cell .v small {
+    font-size: 9px;
+    color: var(--ink-2);
+    letter-spacing: 0.14em;
+    margin-left: 2px;
+  }
+  .insp-cell .v.fire { color: var(--ember); }
+  .insp-cell .v.signal { color: var(--signal); }
+  .insp-cell .v.amber { color: var(--amber); }
+
+  .insp-progress {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .insp-progress-h {
+    display: flex; justify-content: space-between;
+    font-size: 9.5px;
+    color: var(--ink-2);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .insp-progress-h .v { color: var(--ink-0); }
+  .insp-bar {
+    height: 6px;
+    background: var(--bg-3);
+    border-radius: 1px;
+    overflow: hidden;
+    position: relative;
+  }
+  .insp-bar-fill {
+    position: absolute; inset: 0;
+    width: 0%;
+    background: linear-gradient(90deg, var(--ember), var(--amber));
+    transition: width 0.2s;
+  }
+  .insp-bar-ticks {
+    position: absolute; inset: 0;
+    display: flex;
+    pointer-events: none;
+  }
+  .insp-tick {
+    flex: 1;
+    border-right: 1px solid rgba(0,0,0,0.4);
+  }
+
+  .insp-waypoints {
+    padding: 10px 0;
+  }
+  .wp-row {
+    display: grid;
+    grid-template-columns: 24px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 14px;
+    font-size: 10.5px;
+    color: var(--ink-1);
+  }
+  .wp-row .idx {
+    color: var(--ink-2);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-align: right;
+  }
+  .wp-row .coord { font-variant-numeric: tabular-nums; }
+  .wp-row .alt {
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    font-size: 10px;
+  }
+  .wp-row.current {
+    background: rgba(255, 181, 71, 0.06);
+    border-left: 2px solid var(--amber);
+    padding-left: 12px;
+    color: var(--amber-2);
+  }
+  .wp-row.current .alt { color: var(--amber); }
+  .wp-row.done .coord { color: var(--ink-2); text-decoration: line-through; text-decoration-color: var(--ink-3); }
+  .wp-row.done .idx::before { content: "✓"; color: var(--signal); margin-right: 2px; }
+
+  /* ============ COMPARE MODAL ============ */
+  .modal-back {
+    position: fixed; inset: 0;
+    background: rgba(7, 9, 12, 0.78);
+    backdrop-filter: blur(6px);
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-back.on { display: flex; }
+  .modal {
+    background: var(--bg-1);
+    border: 1px solid var(--line-hot);
+    box-shadow: 0 24px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,107,26,0.14);
+    width: 720px;
+    max-width: 92vw;
+    max-height: 86vh;
+    overflow: auto;
+  }
+  .modal-h {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-2);
+  }
+  .modal-h h2 {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: 0.24em;
+    color: var(--ink-0);
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+  .modal-h .close {
+    background: none; border: none; cursor: pointer;
+    color: var(--ink-2);
+    font-size: 16px;
+    font-family: inherit;
+  }
+  .modal-h .close:hover { color: var(--ember); }
+  .modal-body { padding: 18px; }
+
+  .pareto-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .pareto-table th {
+    text-align: left;
+    padding: 9px 12px;
+    background: var(--bg-2);
+    color: var(--ink-2);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    font-weight: 500;
+    border-bottom: 1px solid var(--line);
+  }
+  .pareto-table td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-1);
+  }
+  .pareto-table tr.dom td { background: rgba(91,227,177,0.04); }
+  .pareto-table tr.dom td:first-child { border-left: 2px solid var(--signal); }
+  .pareto-table .name { color: var(--ink-0); font-weight: 500; letter-spacing: 0.04em; }
+  .pareto-table .badge {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 1px;
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    margin-left: 5px;
+  }
+  .pareto-table .badge.dom { background: rgba(91,227,177,0.16); color: var(--signal); }
+  .pareto-table .badge.dominated { background: rgba(196,35,42,0.14); color: var(--blood); }
+  .pareto-foot {
+    padding: 10px 12px;
+    color: var(--ink-2);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    line-height: 1.5;
+  }
+
+  /* ============ TOAST ============ */
+  .toast {
+    position: fixed;
+    bottom: 140px; left: 50%;
+    transform: translateX(-50%) translateY(40px);
+    background: var(--bg-2);
+    border: 1px solid var(--line-hot);
+    border-left: 3px solid var(--ember);
+    padding: 9px 16px;
+    color: var(--ink-0);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    z-index: 999;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s ease;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg-1); }
+  ::-webkit-scrollbar-thumb { background: var(--bg-3); border-radius: 1px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--line-hot); }
+
+  /* responsive squish */
+  @media (max-width: 1100px) {
+    .app { grid-template-columns: 240px 1fr 280px; }
+    .timeline { grid-template-columns: 240px 1fr 280px; }
+    .brand { min-width: 240px; }
+  }
+  @media (max-width: 900px) {
+    .app {
+      grid-template-columns: 1fr;
+      grid-template-rows: 44px auto 1fr 110px auto;
+    }
+    .timeline { grid-template-columns: 1fr; }
+    .panel-l, .panel-r { max-height: 240px; }
+    .tl-controls, .tl-actions { border: none; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ TOP BAR ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark"></div>
+      <div class="brand-text">
+        WILDFIRE OPS
+        <small>STAGE 0 · MORRILL FIRE</small>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <div class="meta-cell">
+        <span class="k">INCIDENT</span>
+        <span class="v fire">NE-MOR-2026-0143</span>
+      </div>
+      <div class="meta-cell">
+        <span class="k">SECTOR</span>
+        <span class="v">MORRILL CO · NE</span>
+      </div>
+      <div class="meta-cell">
+        <span class="k">IC</span>
+        <span class="v">B. ARELLANO</span>
+      </div>
+      <div class="meta-cell">
+        <span class="k">WIND</span>
+        <span class="v warn" id="topWind">SW 18 G27</span>
+      </div>
+      <div class="meta-cell">
+        <span class="k">RH</span>
+        <span class="v">14%</span>
+      </div>
+      <div class="meta-cell">
+        <span class="k">TEMP</span>
+        <span class="v">94°F</span>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <span class="dot"></span>
+      <span>TELEMETRY · NOMINAL</span>
+    </div>
+  </header>
+
+  <!-- ============ LEFT PANEL ============ -->
+  <aside class="panel-l">
+    <div class="section">
+      <div class="section-h">
+        <span>Active Drones</span>
+        <span class="badge" id="droneCount">3</span>
+      </div>
+      <div id="droneList"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-h">
+        <span>Fire Status</span>
+        <span class="badge" id="fireSize">—</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-cell">
+          <div class="k">Acres</div>
+          <div class="v fire" id="statAcres">0</div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Containment</div>
+          <div class="v amber" id="statContain">0<small>%</small></div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Hotspots</div>
+          <div class="v" id="statHotspots">0<small>/600</small></div>
+        </div>
+        <div class="stat-cell">
+          <div class="k">Spread Rate</div>
+          <div class="v" id="statSpread">— <small>ch/h</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-h">
+        <span>Map Layers</span>
+      </div>
+      <div class="section-body">
+        <div class="layer-row" data-layer="perimeter">
+          <span>Fire Perimeter</span>
+          <div class="toggle on"></div>
+        </div>
+        <div class="layer-row" data-layer="hotspots">
+          <span>Hotspot Detections</span>
+          <div class="toggle on"></div>
+        </div>
+        <div class="layer-row" data-layer="fuel">
+          <span>Fuel Type Layer</span>
+          <div class="toggle on"></div>
+        </div>
+        <div class="layer-row" data-layer="wind">
+          <span>Wind Vectors</span>
+          <div class="toggle on"></div>
+        </div>
+        <div class="layer-row" data-layer="terrain">
+          <span>Terrain Contours</span>
+          <div class="toggle on"></div>
+        </div>
+        <div class="layer-row" data-layer="trails">
+          <span>Drone Trails</span>
+          <div class="toggle on"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-h"><span>Synthetic Data Notice</span></div>
+      <div class="section-body" style="color:var(--ink-2); font-size:10px; line-height:1.6; letter-spacing:0.04em;">
+        All fire, hotspot, wind, fuel, and scoring data is procedurally
+        generated. No real fire, agency, or location data is included.
+        UI shell prototype only.
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ MAP ============ -->
+  <main class="map-wrap">
+    <canvas id="map"></canvas>
+
+    <div class="legend">
+      <div class="legend-title">Legend</div>
+      <div class="legend-row"><div class="legend-swatch" style="background:linear-gradient(90deg,#3a1f0a,#ff6b1a);"></div>Fire perimeter</div>
+      <div class="legend-row"><div class="legend-swatch" style="background:linear-gradient(90deg,#ffd07a,#ff3b16);"></div>Hotspots (intensity)</div>
+      <div class="legend-row"><div class="legend-swatch" style="background:#5be3b1;"></div>Mapper-1 plan</div>
+      <div class="legend-row"><div class="legend-swatch" style="background:#6fb8ff;"></div>Mapper-2 plan</div>
+      <div class="legend-row"><div class="legend-swatch" style="background:#ffd23f;"></div>Recon-1 plan</div>
+    </div>
+
+    <div class="compass">
+      <div class="compass-needle"></div>
+    </div>
+
+    <div class="map-hud hud-bl">
+      <div class="hud-label">VIEW</div>
+      <div class="hud-value" id="hudView">PLAN · 1:48,000</div>
+    </div>
+
+    <div class="crosshair-readout" id="cursorReadout">
+      <span class="hud-label">LAT</span> <span class="v" id="curLat">—</span> &nbsp;
+      <span class="hud-label">LON</span> <span class="v" id="curLon">—</span> &nbsp;
+      <span class="hud-label">ELEV</span> <span class="v" id="curElev">—</span>
+    </div>
+
+    <div class="new-plan-banner" id="planBanner">⊕ Lay waypoints · Right-click to undo · ESC to finish</div>
+  </main>
+
+  <!-- ============ INSPECTOR ============ -->
+  <aside class="panel-r" id="inspector">
+    <div class="inspector-empty">
+      <div class="glyph">◇</div>
+      <div>Select a drone to view<br/>live telemetry &amp; flight plan.</div>
+    </div>
+  </aside>
+
+  <!-- ============ TIMELINE ============ -->
+  <footer class="timeline">
+    <div class="tl-controls">
+      <div class="tl-time" id="tlClock">14:00:00<small>UTC-6</small></div>
+      <div class="tl-elapsed">T+ <span id="tlElapsed">00:00:00</span> &nbsp;/&nbsp; <span id="tlDur">12:00:00</span></div>
+    </div>
+
+    <div class="tl-track">
+      <div class="tl-bar" id="tlBar">
+        <div class="tl-bar-ticks" id="tlTicks"></div>
+        <div class="tl-bar-fill" id="tlFill"></div>
+        <div class="tl-bar-cursor" id="tlCursor"></div>
+      </div>
+      <div class="tl-buttons">
+        <button class="btn play" id="btnPlay" title="Play / Pause">▶</button>
+        <button class="btn" data-rate="1">1×</button>
+        <button class="btn active" data-rate="10">10×</button>
+        <button class="btn" data-rate="60">60×</button>
+        <button class="btn" data-rate="600">600×</button>
+        <span style="flex:1"></span>
+        <button class="btn danger" id="btnReset">⟲ Reset</button>
+      </div>
+    </div>
+
+    <div class="tl-actions">
+      <button class="btn primary" id="btnNewPlan">＋ New Plan</button>
+      <button class="btn" id="btnCompare">⚖ Compare (<span id="cmpCount">0</span>)</button>
+    </div>
+  </footer>
+</div>
+
+<!-- ============ COMPARE MODAL ============ -->
+<div class="modal-back" id="modalBack">
+  <div class="modal">
+    <div class="modal-h">
+      <h2>Pareto Scorecard · Plan Comparison</h2>
+      <button class="close" id="modalClose">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+ *   WILDFIRE OPS · STAGE 0 SHELL
+ *   2D simplified port of the Cesium prototype
+ * ========================================================= */
+
+// ----- coordinate model -------------------------------------------------
+// We work in a synthetic local frame (x,y in "kilometers" centered on the
+// fire origin), and project to lat/lon for display only.
+const ORIGIN = { lat: 41.7234, lon: -103.4011 };  // synthetic, western Nebraska
+const KM_PER_DEG_LAT = 111.0;
+const KM_PER_DEG_LON = 111.0 * Math.cos(ORIGIN.lat * Math.PI/180);
+
+function localToLatLon(x, y) {
+  return {
+    lat: ORIGIN.lat + (y / KM_PER_DEG_LAT),
+    lon: ORIGIN.lon + (x / KM_PER_DEG_LON)
+  };
+}
+
+// PRNG so the synthetic data is deterministic
+function mulberry32(seed) {
+  return function() {
+    let t = (seed += 0x6D2B79F5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rng = mulberry32(20260503);
+
+// ----- terrain & fuel ---------------------------------------------------
+// elevation field in meters, fuel type as integer 0..4
+function elev(x, y) {
+  // rolling high plains: gentle ridge SW->NE plus drainage
+  const ridge = Math.sin((x - y) * 0.18) * 60;
+  const dr    = Math.exp(-((x + 1.5)*(x + 1.5) + (y - 0.5)*(y - 0.5)) * 0.05) * -40;
+  const noise = Math.sin(x * 1.9) * Math.cos(y * 2.3) * 12 + Math.sin(x*4.1+y*3.7)*6;
+  return 1340 + ridge + dr + noise;
+}
+function fuel(x, y) {
+  // 0 grass, 1 grass+brush, 2 brush, 3 timber-litter, 4 ag/bare
+  const s = Math.sin(x * 0.4 + 1.2) + Math.cos(y * 0.5 - 0.8) + Math.sin((x+y)*0.27);
+  if (s > 1.4)  return 3;
+  if (s > 0.5)  return 2;
+  if (s > -0.4) return 1;
+  if (s > -1.2) return 0;
+  return 4;
+}
+const FUEL_COLORS = [
+  "rgba(106, 138, 78, 0.18)",  // grass
+  "rgba(135, 130, 60, 0.20)",  // grass+brush
+  "rgba(150, 100, 40, 0.22)",  // brush
+  "rgba(70, 88, 56, 0.30)",    // timber-litter
+  "rgba(112, 96, 72, 0.13)"    // ag/bare
+];
+
+// ----- fire perimeter ---------------------------------------------------
+// model: a closed polygon that grows over 12h, drifting NE with wind.
+function firePerimeter(t) {
+  // t is hours-from-start 0..12
+  const N = 84;
+  const baseR = 0.35 + t * 0.42;          // radius in km grows ~5km over 12h
+  const drift_x = t * 0.18;               // wind push
+  const drift_y = t * 0.34;
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    // shape distortion that also drifts with t
+    const r = baseR * (
+      1
+      + 0.16 * Math.sin(3 * a + t * 0.4)
+      + 0.10 * Math.sin(5 * a - t * 0.6)
+      + 0.07 * Math.sin(a * 7 + 1.2)
+      + 0.05 * Math.cos(a * 11 + t * 0.3)
+    );
+    // bias growth in NE direction (wind from SW)
+    const ne = (Math.cos(a - Math.PI/4) + 1) * 0.5;   // 0..1
+    const rr = r * (1 + 0.45 * ne);
+    pts.push({
+      x: drift_x + Math.cos(a) * rr,
+      y: drift_y + Math.sin(a) * rr
+    });
+  }
+  return pts;
+}
+function fireAcres(t) {
+  // approximate area = pi*r_eff^2 * scaling, then convert km^2 -> acres
+  const baseR = 0.35 + t * 0.42;
+  // include the NE bias roughly
+  const r_eff = baseR * 1.18;
+  const km2 = Math.PI * r_eff * r_eff;
+  return Math.round(km2 * 247.105);
+}
+
+// ----- hotspots ---------------------------------------------------------
+// 600 detections distributed over 12h, near (and inside) the perimeter
+const HOTSPOTS = (() => {
+  const arr = [];
+  for (let i = 0; i < 600; i++) {
+    const u = rng();
+    const t_detect = Math.pow(u, 0.7) * 12.0;     // skewed earlier
+    const a = rng() * Math.PI * 2;
+    const baseR = 0.3 + t_detect * 0.42;
+    const r = baseR * (0.4 + rng() * 0.95);
+    const ne = (Math.cos(a - Math.PI/4) + 1) * 0.5;
+    const rr = r * (1 + 0.45 * ne);
+    const drift_x = t_detect * 0.18;
+    const drift_y = t_detect * 0.34;
+    arr.push({
+      x: drift_x + Math.cos(a) * rr + (rng() - 0.5) * 0.15,
+      y: drift_y + Math.sin(a) * rr + (rng() - 0.5) * 0.15,
+      t: t_detect,
+      intensity: 0.25 + rng() * 0.75
+    });
+  }
+  arr.sort((a,b) => a.t - b.t);
+  return arr;
+})();
+
+// ----- drones / plans ---------------------------------------------------
+// pre-loaded plans; coordinates in local km, alt in meters AGL
+const COLORS = {
+  "Mapper-1": "#5be3b1",
+  "Mapper-2": "#6fb8ff",
+  "Recon-1":  "#ffd23f"
+};
+
+function makeDrones() {
+  return [
+    {
+      id: "Mapper-1",
+      callsign: "MAP-01",
+      color: COLORS["Mapper-1"],
+      role: "Wide-area mapping (north flank)",
+      cruise_kmh: 56,
+      wp: [
+        { x: -3.0, y:  0.5, alt: 120 },
+        { x: -2.0, y:  2.4, alt: 130 },
+        { x:  0.0, y:  3.2, alt: 140 },
+        { x:  2.0, y:  3.0, alt: 140 },
+        { x:  3.5, y:  1.8, alt: 130 },
+        { x:  4.2, y:  0.0, alt: 120 },
+        { x:  3.0, y: -1.4, alt: 120 },
+        { x:  1.0, y: -2.2, alt: 120 },
+        { x: -1.0, y: -2.0, alt: 130 },
+        { x: -2.6, y: -0.8, alt: 130 }
+      ]
+    },
+    {
+      id: "Mapper-2",
+      callsign: "MAP-02",
+      color: COLORS["Mapper-2"],
+      role: "Boustrophedon · east flank",
+      cruise_kmh: 52,
+      wp: [
+        { x:  3.8, y: -2.5, alt: 110 },
+        { x:  3.8, y:  2.5, alt: 110 },
+        { x:  4.6, y:  2.5, alt: 110 },
+        { x:  4.6, y: -2.5, alt: 110 },
+        { x:  5.4, y: -2.5, alt: 110 },
+        { x:  5.4, y:  2.5, alt: 110 },
+        { x:  6.2, y:  2.5, alt: 110 },
+        { x:  6.2, y: -2.5, alt: 110 },
+        { x:  7.0, y: -2.5, alt: 110 }
+      ]
+    },
+    {
+      id: "Recon-1",
+      callsign: "REC-01",
+      color: COLORS["Recon-1"],
+      role: "Targeted recon · spot fires",
+      cruise_kmh: 78,
+      wp: [
+        { x:  1.0, y:  0.5, alt: 180 },
+        { x:  2.6, y:  1.8, alt: 200 },
+        { x:  4.0, y:  3.0, alt: 220 },
+        { x:  5.5, y:  3.4, alt: 220 },
+        { x:  6.6, y:  2.0, alt: 210 },
+        { x:  6.0, y:  0.0, alt: 200 },
+        { x:  4.0, y: -1.5, alt: 200 },
+        { x:  1.5, y: -1.8, alt: 200 },
+        { x:  0.0, y:  0.0, alt: 180 }
+      ]
+    }
+  ];
+}
+
+// pre-compute leg lengths and total path length for time scaling
+function annotateDrone(d) {
+  let total = 0;
+  d.legs = [];
+  for (let i = 0; i < d.wp.length - 1; i++) {
+    const a = d.wp[i], b = d.wp[i+1];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.sqrt(dx*dx + dy*dy);
+    d.legs.push({ len, t0: total });
+    total += len;
+  }
+  d.total_km = total;
+  d.duration_h = total / d.cruise_kmh;
+  d.selected_for_compare = false;
+  return d;
+}
+const DRONES = makeDrones().map(annotateDrone);
+const userPlans = []; // user-drawn plans appended here
+
+function allPlans() { return DRONES.concat(userPlans); }
+
+// progress and current position at time t (hours since start)
+function droneState(d, t) {
+  if (t <= 0) return { ...d.wp[0], leg: 0, progress: 0, eta: d.duration_h * 3600 };
+  if (t >= d.duration_h) {
+    const last = d.wp[d.wp.length - 1];
+    return { ...last, leg: d.wp.length - 1, progress: 1, eta: 0 };
+  }
+  const dist_traveled = t * d.cruise_kmh;
+  let leg = 0;
+  for (let i = 0; i < d.legs.length; i++) {
+    if (dist_traveled <= d.legs[i].t0 + d.legs[i].len) { leg = i; break; }
+    leg = i + 1;
+  }
+  const a = d.wp[leg], b = d.wp[leg + 1];
+  const u = (dist_traveled - d.legs[leg].t0) / d.legs[leg].len;
+  const x = a.x + (b.x - a.x) * u;
+  const y = a.y + (b.y - a.y) * u;
+  const alt = a.alt + (b.alt - a.alt) * u;
+  // ETA to next waypoint (b) in seconds
+  const remaining_km = d.legs[leg].len * (1 - u);
+  const eta = remaining_km / d.cruise_kmh * 3600;
+  const progress = dist_traveled / d.total_km;
+  return { x, y, alt, leg, progress, eta };
+}
+
+// ----- viewport / projection -------------------------------------------
+const view = {
+  // local-frame center and km-per-pixel
+  cx: 1.5, cy: 0.6,
+  scale: 0.012,  // km per pixel — adjusted on resize
+  w: 0, h: 0
+};
+
+function localToScreen(x, y) {
+  return {
+    sx: (x - view.cx) / view.scale + view.w / 2,
+    sy: view.h / 2 - (y - view.cy) / view.scale
+  };
+}
+function screenToLocal(sx, sy) {
+  return {
+    x: (sx - view.w/2) * view.scale + view.cx,
+    y: -(sy - view.h/2) * view.scale + view.cy
+  };
+}
+
+// ----- canvas / drawing -------------------------------------------------
+const canvas = document.getElementById('map');
+const ctx = canvas.getContext('2d');
+let dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  view.w = r.width;
+  view.h = r.height;
+  canvas.width = Math.floor(r.width * dpr);
+  canvas.height = Math.floor(r.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // pick a scale so the whole fire fits with margin
+  const wantKmW = 16, wantKmH = 11;
+  view.scale = Math.max(wantKmW / r.width, wantKmH / r.height);
+}
+window.addEventListener('resize', resize);
+
+const layers = {
+  perimeter: true, hotspots: true, fuel: true,
+  wind: true, terrain: true, trails: true
+};
+
+function draw(t) {
+  ctx.clearRect(0, 0, view.w, view.h);
+
+  // background gradient
+  const g = ctx.createRadialGradient(view.w/2, view.h*0.4, 50, view.w/2, view.h/2, Math.max(view.w,view.h));
+  g.addColorStop(0, "#0d1218");
+  g.addColorStop(1, "#06080b");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, view.w, view.h);
+
+  // fuel layer (chunky lo-fi cells)
+  if (layers.fuel) {
+    const cell = 0.4; // km
+    const minXY = screenToLocal(0, view.h);
+    const maxXY = screenToLocal(view.w, 0);
+    for (let xx = Math.floor(minXY.x/cell)*cell; xx < maxXY.x; xx += cell) {
+      for (let yy = Math.floor(minXY.y/cell)*cell; yy < maxXY.y; yy += cell) {
+        const f = fuel(xx + cell/2, yy + cell/2);
+        const a = localToScreen(xx, yy + cell);
+        const b = localToScreen(xx + cell, yy);
+        ctx.fillStyle = FUEL_COLORS[f];
+        ctx.fillRect(a.sx, a.sy, b.sx - a.sx, b.sy - a.sy);
+      }
+    }
+  }
+
+  // terrain contours
+  if (layers.terrain) {
+    drawContours();
+  }
+
+  // grid (UTM-ish)
+  drawGrid();
+
+  // wind vectors
+  if (layers.wind) {
+    drawWind(t);
+  }
+
+  // fire perimeter (filled glow + outline)
+  if (layers.perimeter) {
+    drawFire(t);
+  }
+
+  // hotspots
+  if (layers.hotspots) {
+    drawHotspots(t);
+  }
+
+  // planned routes + trails for all plans
+  for (const d of allPlans()) {
+    drawPlannedRoute(d, t);
+  }
+
+  // drones
+  for (const d of allPlans()) {
+    drawDrone(d, t);
+  }
+
+  // hover/cursor state
+  drawCursor();
+
+  // edit state for new-plan tool
+  if (newPlan.active) drawNewPlan();
+}
+
+function drawGrid() {
+  ctx.save();
+  ctx.strokeStyle = "rgba(120,200,170,0.045)";
+  ctx.lineWidth = 1;
+  const gridKm = 1.0;
+  const minXY = screenToLocal(0, view.h);
+  const maxXY = screenToLocal(view.w, 0);
+  ctx.beginPath();
+  for (let x = Math.ceil(minXY.x/gridKm)*gridKm; x < maxXY.x; x += gridKm) {
+    const a = localToScreen(x, minXY.y);
+    const b = localToScreen(x, maxXY.y);
+    ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+  }
+  for (let y = Math.ceil(minXY.y/gridKm)*gridKm; y < maxXY.y; y += gridKm) {
+    const a = localToScreen(minXY.x, y);
+    const b = localToScreen(maxXY.x, y);
+    ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+  }
+  ctx.stroke();
+
+  // major grid every 4km
+  ctx.strokeStyle = "rgba(120,200,170,0.10)";
+  ctx.beginPath();
+  for (let x = Math.ceil(minXY.x/4)*4; x < maxXY.x; x += 4) {
+    const a = localToScreen(x, minXY.y);
+    const b = localToScreen(x, maxXY.y);
+    ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+  }
+  for (let y = Math.ceil(minXY.y/4)*4; y < maxXY.y; y += 4) {
+    const a = localToScreen(minXY.x, y);
+    const b = localToScreen(maxXY.x, y);
+    ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawContours() {
+  ctx.save();
+  ctx.strokeStyle = "rgba(80,140,180,0.10)";
+  ctx.lineWidth = 0.7;
+  // sample contour lines at 30m intervals using marching-squares-ish trick:
+  // we just draw a few sinusoidal level curves cheaply
+  for (let level = 1280; level <= 1420; level += 20) {
+    ctx.beginPath();
+    let started = false;
+    for (let sx = 0; sx <= view.w; sx += 4) {
+      // solve elev(x, y) = level by sweeping y for each x at modest cost
+      const { x } = screenToLocal(sx, 0);
+      // crude inverse: pick y from analytic-ish solution by binary search
+      let lo = -10, hi = 10;
+      const fy = (y) => elev(x, y) - level;
+      let f_lo = fy(lo), f_hi = fy(hi);
+      if (f_lo * f_hi > 0) { started = false; continue; }
+      for (let i = 0; i < 18; i++) {
+        const mid = (lo + hi) / 2;
+        const f_mid = fy(mid);
+        if (f_lo * f_mid <= 0) { hi = mid; f_hi = f_mid; }
+        else { lo = mid; f_lo = f_mid; }
+      }
+      const y = (lo + hi) / 2;
+      const p = localToScreen(x, y);
+      if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+      else ctx.lineTo(p.sx, p.sy);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawWind(t) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,210,63,0.20)";
+  ctx.lineWidth = 0.9;
+  const step = 60; // px
+  const len = 14;
+  for (let sx = 30; sx < view.w; sx += step) {
+    for (let sy = 30; sy < view.h; sy += step) {
+      const phase = (sx + sy) * 0.01 + t * 0.3;
+      const ang = Math.PI * 0.25 + Math.sin(phase) * 0.06; // wind from SW => points NE-ish
+      const ex = sx + Math.cos(-ang) * len;
+      const ey = sy + Math.sin(-ang) * len;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy); ctx.lineTo(ex, ey);
+      // arrow head
+      const a1 = -ang + Math.PI - 0.5;
+      const a2 = -ang + Math.PI + 0.5;
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex + Math.cos(a1) * 4, ey + Math.sin(a1) * 4);
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex + Math.cos(a2) * 4, ey + Math.sin(a2) * 4);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawFire(t) {
+  const peri = firePerimeter(t);
+
+  // halo / glow
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i < peri.length; i++) {
+    const p = localToScreen(peri[i].x, peri[i].y);
+    if (i === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+  }
+  ctx.closePath();
+
+  // soft outer glow
+  ctx.shadowColor = "rgba(255,107,26,0.55)";
+  ctx.shadowBlur = 28;
+  ctx.fillStyle = "rgba(255,107,26,0.16)";
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // inner darker fill
+  ctx.fillStyle = "rgba(120,30,8,0.28)";
+  ctx.fill();
+
+  // outline
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "rgba(255,107,26,0.95)";
+  ctx.stroke();
+
+  // dashed "uncontained edge" emphasis on the leading flank
+  ctx.setLineDash([4, 4]);
+  ctx.lineDashOffset = -(performance.now() / 50) % 8;
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = "rgba(255,59,22,0.9)";
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawHotspots(t) {
+  ctx.save();
+  for (const h of HOTSPOTS) {
+    if (h.t > t) break;
+    const age = t - h.t;
+    const p = localToScreen(h.x, h.y);
+    if (p.sx < -10 || p.sx > view.w + 10 || p.sy < -10 || p.sy > view.h + 10) continue;
+    // newly detected: bright pulse, decays
+    const fresh = Math.max(0, 1 - age / 0.4);
+    const intensity = h.intensity;
+    const r = 1.4 + intensity * 1.4 + fresh * 2.2;
+    // color by intensity: yellow -> red
+    const hue = 50 - intensity * 50;     // 50 (yellow) -> 0 (red)
+    const sat = 95;
+    const lit = 55 - intensity * 5;
+    if (fresh > 0.05) {
+      ctx.beginPath();
+      ctx.fillStyle = `hsla(${hue}, ${sat}%, 70%, ${fresh * 0.8})`;
+      ctx.arc(p.sx, p.sy, r * 3 * fresh + r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.fillStyle = `hsl(${hue}, ${sat}%, ${lit}%)`;
+    ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPlannedRoute(d, t) {
+  // dotted full route
+  ctx.save();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = d.color + "70";
+  ctx.setLineDash([2, 4]);
+  ctx.beginPath();
+  for (let i = 0; i < d.wp.length; i++) {
+    const p = localToScreen(d.wp[i].x, d.wp[i].y);
+    if (i === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // waypoint diamonds
+  for (let i = 0; i < d.wp.length; i++) {
+    const p = localToScreen(d.wp[i].x, d.wp[i].y);
+    ctx.fillStyle = d.color + "AA";
+    ctx.strokeStyle = d.color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(p.sx, p.sy - 3);
+    ctx.lineTo(p.sx + 3, p.sy);
+    ctx.lineTo(p.sx, p.sy + 3);
+    ctx.lineTo(p.sx - 3, p.sy);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+
+  // solid trail up to current state
+  if (layers.trails && t > 0) {
+    const dist_traveled = Math.min(t, d.duration_h) * d.cruise_kmh;
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = d.color;
+    ctx.shadowColor = d.color;
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    let acc = 0;
+    let p = localToScreen(d.wp[0].x, d.wp[0].y);
+    ctx.moveTo(p.sx, p.sy);
+    for (let i = 0; i < d.legs.length; i++) {
+      const seg = d.legs[i];
+      if (acc + seg.len <= dist_traveled) {
+        const b = localToScreen(d.wp[i+1].x, d.wp[i+1].y);
+        ctx.lineTo(b.sx, b.sy);
+        acc += seg.len;
+      } else {
+        const u = (dist_traveled - acc) / seg.len;
+        const a = d.wp[i], bb = d.wp[i+1];
+        const x = a.x + (bb.x - a.x) * u, y = a.y + (bb.y - a.y) * u;
+        const e = localToScreen(x, y);
+        ctx.lineTo(e.sx, e.sy);
+        break;
+      }
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+}
+
+function drawDrone(d, t) {
+  const s = droneState(d, t);
+  const p = localToScreen(s.x, s.y);
+  ctx.save();
+  // ring
+  ctx.strokeStyle = d.color;
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = d.color;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.arc(p.sx, p.sy, 6, 0, Math.PI * 2);
+  ctx.stroke();
+  // pulse
+  const pulse = 6 + (Math.sin(performance.now() / 220) + 1) * 3;
+  ctx.globalAlpha = 0.4;
+  ctx.beginPath();
+  ctx.arc(p.sx, p.sy, pulse, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  // crosshair
+  ctx.beginPath();
+  ctx.moveTo(p.sx - 9, p.sy); ctx.lineTo(p.sx - 3, p.sy);
+  ctx.moveTo(p.sx + 3, p.sy); ctx.lineTo(p.sx + 9, p.sy);
+  ctx.moveTo(p.sx, p.sy - 9); ctx.lineTo(p.sx, p.sy - 3);
+  ctx.moveTo(p.sx, p.sy + 3); ctx.lineTo(p.sx, p.sy + 9);
+  ctx.strokeStyle = d.color;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // call sign label
+  ctx.fillStyle = d.color;
+  ctx.font = "10px JetBrains Mono, monospace";
+  ctx.textAlign = "left";
+  ctx.fillText(d.callsign, p.sx + 11, p.sy - 7);
+  ctx.fillStyle = "rgba(170,180,192,0.85)";
+  ctx.font = "9px JetBrains Mono, monospace";
+  ctx.fillText(`${Math.round(s.alt)}m AGL`, p.sx + 11, p.sy + 5);
+
+  // selection highlight
+  if (selectedDrone === d.id) {
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(p.sx, p.sy, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+let cursorPos = null;
+function drawCursor() {
+  if (!cursorPos) return;
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,107,26,0.45)";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(cursorPos.sx, 0); ctx.lineTo(cursorPos.sx, view.h);
+  ctx.moveTo(0, cursorPos.sy); ctx.lineTo(view.w, cursorPos.sy);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawNewPlan() {
+  const wp = newPlan.points;
+  if (wp.length === 0) return;
+  ctx.save();
+  ctx.strokeStyle = "#ff6b1a";
+  ctx.lineWidth = 1.6;
+  ctx.shadowColor = "#ff6b1a";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  for (let i = 0; i < wp.length; i++) {
+    const p = localToScreen(wp[i].x, wp[i].y);
+    if (i === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+  }
+  if (cursorPos) {
+    const last = wp[wp.length - 1];
+    const lp = localToScreen(last.x, last.y);
+    ctx.moveTo(lp.sx, lp.sy);
+    ctx.setLineDash([3, 5]);
+    ctx.lineTo(cursorPos.sx, cursorPos.sy);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (let i = 0; i < wp.length; i++) {
+    const p = localToScreen(wp[i].x, wp[i].y);
+    ctx.fillStyle = "#ff6b1a";
+    ctx.beginPath();
+    ctx.arc(p.sx, p.sy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1a0d05";
+    ctx.font = "bold 9px JetBrains Mono, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(String(i+1), p.sx, p.sy + 3);
+  }
+  ctx.restore();
+}
+
+// ----- HUD updates ------------------------------------------------------
+const drone_index_by_id = {};
+DRONES.forEach((d, i) => drone_index_by_id[d.id] = i);
+
+function fmtTime(secAbs) {
+  const h = Math.floor(secAbs / 3600) % 24;
+  const m = Math.floor((secAbs % 3600) / 60);
+  const s = Math.floor(secAbs % 60);
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+function fmtDur(sec) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function updateHUD(t /* hours */) {
+  // top clock: show absolute (start at 14:00:00)
+  const startSec = 14 * 3600;
+  const tSec = t * 3600;
+  document.getElementById('tlClock').innerHTML =
+    fmtTime(startSec + tSec) + '<small>UTC-6</small>';
+  document.getElementById('tlElapsed').textContent = fmtDur(tSec);
+  document.getElementById('tlDur').textContent = fmtDur(12 * 3600);
+
+  document.getElementById('tlFill').style.width = (t / 12 * 100) + '%';
+  document.getElementById('tlCursor').style.left = (t / 12 * 100) + '%';
+
+  // fire stats
+  const acres = fireAcres(t);
+  document.getElementById('statAcres').textContent = acres.toLocaleString();
+  document.getElementById('fireSize').textContent = acres.toLocaleString() + ' AC';
+
+  // synthetic containment that grows toward end
+  const cont = Math.min(95, Math.round(t * 1.4 + (t > 8 ? (t-8)*4 : 0)));
+  document.getElementById('statContain').innerHTML = cont + '<small>%</small>';
+
+  // hotspots seen so far
+  let detected = 0;
+  for (const h of HOTSPOTS) { if (h.t <= t) detected++; else break; }
+  document.getElementById('statHotspots').innerHTML = detected + '<small>/600</small>';
+
+  // spread rate (chains per hour, synthetic)
+  const spread = (10 + Math.sin(t * 0.7) * 3 + t * 0.4).toFixed(1);
+  document.getElementById('statSpread').innerHTML = spread + ' <small>ch/h</small>';
+
+  // wind variation
+  const gust = 27 + Math.round(Math.sin(t * 0.9) * 3);
+  const sus  = 18 + Math.round(Math.sin(t * 0.5) * 2);
+  document.getElementById('topWind').textContent = `SW ${sus} G${gust}`;
+
+  // drone list
+  const list = document.getElementById('droneList');
+  list.innerHTML = '';
+  for (const d of allPlans()) {
+    const s = droneState(d, t);
+    const pct = Math.round(s.progress * 100);
+    const row = document.createElement('div');
+    row.className = 'drone-row' + (selectedDrone === d.id ? ' selected' : '');
+    row.dataset.id = d.id;
+    row.innerHTML = `
+      <span class="check ${d.selected_for_compare ? 'on' : ''}" data-cmp="${d.id}"></span>
+      <div>
+        <div class="name" style="color:${d.color}">${d.id}</div>
+        <div class="meta">${d.role}</div>
+      </div>
+      <div class="stat">
+        <span>${pct}%</span>
+        <span class="pct">${d.total_km.toFixed(1)} km</span>
+      </div>
+    `;
+    row.addEventListener('click', (e) => {
+      if (e.target.dataset.cmp) {
+        d.selected_for_compare = !d.selected_for_compare;
+        updateHUD(currentT);
+        return;
+      }
+      selectDrone(d.id);
+    });
+    list.appendChild(row);
+  }
+  document.getElementById('droneCount').textContent = allPlans().length;
+  const cmpN = allPlans().filter(d => d.selected_for_compare).length;
+  document.getElementById('cmpCount').textContent = cmpN;
+
+  // inspector
+  if (selectedDrone) {
+    const d = allPlans().find(x => x.id === selectedDrone);
+    if (d) renderInspector(d, t);
+  }
+}
+
+// ----- inspector --------------------------------------------------------
+function renderInspector(d, t) {
+  const s = droneState(d, t);
+  const ll = localToLatLon(s.x, s.y);
+  const groundSpd = (t < d.duration_h && t >= 0) ? d.cruise_kmh : 0;
+  const remaining = Math.max(0, (d.duration_h - t) * 3600);
+  const distFlown = Math.min(t, d.duration_h) * d.cruise_kmh;
+  let html = `
+    <div class="insp-header">
+      <div class="insp-name">
+        <span class="badge" style="background:${d.color};color:${d.color}"></span>
+        ${d.id}
+      </div>
+      <div class="insp-call">${d.callsign} · ${d.role}</div>
+    </div>
+    <div class="insp-grid">
+      <div class="insp-cell">
+        <div class="k">Status</div>
+        <div class="v signal">${t < d.duration_h ? 'IN-FLIGHT' : 'COMPLETE'}</div>
+      </div>
+      <div class="insp-cell">
+        <div class="k">Altitude</div>
+        <div class="v amber">${Math.round(s.alt)} <small>m AGL</small></div>
+      </div>
+      <div class="insp-cell">
+        <div class="k">Lat</div>
+        <div class="v">${ll.lat.toFixed(5)}°</div>
+      </div>
+      <div class="insp-cell">
+        <div class="k">Lon</div>
+        <div class="v">${ll.lon.toFixed(5)}°</div>
+      </div>
+      <div class="insp-cell">
+        <div class="k">Ground Spd</div>
+        <div class="v">${groundSpd.toFixed(0)} <small>km/h</small></div>
+      </div>
+      <div class="insp-cell">
+        <div class="k">Distance Flown</div>
+        <div class="v">${distFlown.toFixed(2)} <small>km</small></div>
+      </div>
+      <div class="insp-cell">
+        <div class="k">ETA Next WP</div>
+        <div class="v fire">${fmtDur(s.eta)}</div>
+      </div>
+      <div class="insp-cell">
+        <div class="k">ETA Mission End</div>
+        <div class="v">${fmtDur(remaining)}</div>
+      </div>
+    </div>
+    <div class="insp-progress">
+      <div class="insp-progress-h">
+        <span>Mission Progress</span>
+        <span class="v">${Math.round(s.progress * 100)}% · WP ${Math.min(s.leg + 1, d.wp.length)} / ${d.wp.length}</span>
+      </div>
+      <div class="insp-bar">
+        <div class="insp-bar-fill" style="width:${s.progress * 100}%"></div>
+        <div class="insp-bar-ticks">
+          ${Array.from({length: d.wp.length - 1}).map(() => '<div class="insp-tick"></div>').join('')}
+        </div>
+      </div>
+    </div>
+    <div class="section-h">Waypoints</div>
+    <div class="insp-waypoints">
+  `;
+  for (let i = 0; i < d.wp.length; i++) {
+    const wp = d.wp[i];
+    const ll2 = localToLatLon(wp.x, wp.y);
+    const isCurrent = (i === s.leg + 1) || (i === s.leg && s.progress < 1 && i === d.wp.length - 1);
+    const isDone = (i <= s.leg) && !(i === d.wp.length - 1 && s.progress < 1);
+    const cls = isCurrent ? 'current' : (isDone ? 'done' : '');
+    html += `
+      <div class="wp-row ${cls}">
+        <span class="idx">${String(i+1).padStart(2,'0')}</span>
+        <span class="coord">${ll2.lat.toFixed(4)}, ${ll2.lon.toFixed(4)}</span>
+        <span class="alt">${wp.alt}m</span>
+      </div>
+    `;
+  }
+  html += `</div>`;
+  document.getElementById('inspector').innerHTML = html;
+}
+
+// ----- compare scorecard ------------------------------------------------
+function scorePlan(d) {
+  // synthetic scoring (NOT REAL):
+  //   coverage = sum of hotspots within 0.5km of any waypoint, weighted by intensity
+  //   risk     = mean fuel-class along legs (timber-litter is riskier)
+  //   time_h   = total mission duration
+  //   km       = total path length
+  let covered = 0;
+  for (const h of HOTSPOTS) {
+    let near = false;
+    for (const wp of d.wp) {
+      const dx = wp.x - h.x, dy = wp.y - h.y;
+      if (dx*dx + dy*dy < 0.5*0.5) { near = true; break; }
+    }
+    if (near) covered += h.intensity;
+  }
+  let risk_acc = 0, samples = 0;
+  for (let i = 0; i < d.wp.length - 1; i++) {
+    const a = d.wp[i], b = d.wp[i+1];
+    for (let u = 0; u <= 1.001; u += 0.1) {
+      const x = a.x + (b.x - a.x) * u, y = a.y + (b.y - a.y) * u;
+      const f = fuel(x, y);
+      // grass=0 -> low risk; timber=3 -> high; ag=4 -> low
+      const r = [0.2, 0.45, 0.7, 0.95, 0.15][f];
+      risk_acc += r; samples++;
+    }
+  }
+  const risk = risk_acc / Math.max(1, samples);
+  return {
+    coverage: covered,
+    risk: risk,
+    time_h: d.duration_h,
+    km: d.total_km
+  };
+}
+
+function paretoDom(plans, scores) {
+  // a plan is dominated if another beats it on ALL of: higher coverage, lower risk, lower time
+  const n = plans.length;
+  const dominated = new Array(n).fill(false);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const a = scores[i], b = scores[j];
+      if (b.coverage >= a.coverage && b.risk <= a.risk && b.time_h <= a.time_h
+          && (b.coverage > a.coverage || b.risk < a.risk || b.time_h < a.time_h)) {
+        dominated[i] = true;
+        break;
+      }
+    }
+  }
+  return dominated;
+}
+
+function openCompare() {
+  const sel = allPlans().filter(d => d.selected_for_compare);
+  if (sel.length < 2) {
+    showToast("Select 2+ plans to compare. Click the boxes in the drone list.");
+    return;
+  }
+  const scores = sel.map(scorePlan);
+  const dom = paretoDom(sel, scores);
+  let rows = '';
+  for (let i = 0; i < sel.length; i++) {
+    const d = sel[i], s = scores[i];
+    const isOptimal = !dom[i];
+    rows += `
+      <tr class="${isOptimal ? 'dom' : ''}">
+        <td class="name" style="color:${d.color}">
+          ${d.id}
+          ${isOptimal
+            ? '<span class="badge dom">Pareto-optimal</span>'
+            : '<span class="badge dominated">dominated</span>'}
+        </td>
+        <td>${s.coverage.toFixed(1)}</td>
+        <td>${(s.risk * 100).toFixed(0)}%</td>
+        <td>${s.time_h.toFixed(2)} h</td>
+        <td>${s.km.toFixed(1)} km</td>
+        <td>${d.wp.length}</td>
+      </tr>
+    `;
+  }
+  document.getElementById('modalBody').innerHTML = `
+    <table class="pareto-table">
+      <thead>
+        <tr>
+          <th>Plan</th>
+          <th>Coverage Score</th>
+          <th>Risk Index</th>
+          <th>Mission Time</th>
+          <th>Path Length</th>
+          <th>WPs</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="pareto-foot">
+      Coverage = Σ hotspot intensity within 0.5 km of a waypoint.
+      Risk = mean fuel-class along legs.
+      Pareto-optimal = no other selected plan beats it simultaneously on coverage ↑, risk ↓, and time ↓.
+      All scoring is synthetic.
+    </div>
+  `;
+  document.getElementById('modalBack').classList.add('on');
+}
+
+// ----- selection / interaction -----------------------------------------
+let selectedDrone = null;
+function selectDrone(id) {
+  selectedDrone = id;
+  updateHUD(currentT);
+}
+
+// ----- new-plan tool ----------------------------------------------------
+const newPlan = { active: false, points: [] };
+function startNewPlan() {
+  newPlan.active = true;
+  newPlan.points = [];
+  document.getElementById('planBanner').classList.add('on');
+  canvas.style.cursor = 'crosshair';
+}
+function finishNewPlan() {
+  if (!newPlan.active) return;
+  document.getElementById('planBanner').classList.remove('on');
+  if (newPlan.points.length >= 2) {
+    const idx = userPlans.length + 1;
+    const colors = ["#c4232a", "#ff8a3d", "#a78bfa", "#22d3ee"];
+    const d = {
+      id: `User-${idx}`,
+      callsign: `USR-0${idx}`,
+      color: colors[(idx - 1) % colors.length],
+      role: "User-defined plan",
+      cruise_kmh: 60,
+      wp: newPlan.points.map(p => ({ x: p.x, y: p.y, alt: 130 }))
+    };
+    annotateDrone(d);
+    userPlans.push(d);
+    showToast(`Plan ${d.id} added · ${d.wp.length} waypoints · ${d.total_km.toFixed(1)} km`);
+    selectDrone(d.id);
+  }
+  newPlan.active = false;
+  newPlan.points = [];
+  updateHUD(currentT);
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  cursorPos = { sx, sy };
+  const ll = screenToLocal(sx, sy);
+  const lle = localToLatLon(ll.x, ll.y);
+  document.getElementById('curLat').textContent = lle.lat.toFixed(5) + '°';
+  document.getElementById('curLon').textContent = lle.lon.toFixed(5) + '°';
+  document.getElementById('curElev').textContent = Math.round(elev(ll.x, ll.y)) + ' m';
+});
+canvas.addEventListener('mouseleave', () => {
+  cursorPos = null;
+  document.getElementById('curLat').textContent = '—';
+  document.getElementById('curLon').textContent = '—';
+  document.getElementById('curElev').textContent = '—';
+});
+canvas.addEventListener('click', (e) => {
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (newPlan.active) {
+    const ll = screenToLocal(sx, sy);
+    newPlan.points.push(ll);
+    return;
+  }
+  // click-to-select drone
+  let best = null, bestD = 16;
+  for (const d of allPlans()) {
+    const s = droneState(d, currentT);
+    const p = localToScreen(s.x, s.y);
+    const dd = Math.hypot(p.sx - sx, p.sy - sy);
+    if (dd < bestD) { bestD = dd; best = d.id; }
+  }
+  if (best) selectDrone(best);
+});
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (newPlan.active && newPlan.points.length > 0) {
+    newPlan.points.pop();
+  }
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && newPlan.active) finishNewPlan();
+  if (e.key === ' ') {
+    e.preventDefault();
+    togglePlay();
+  }
+});
+
+// layer toggles
+document.querySelectorAll('.layer-row').forEach(row => {
+  row.addEventListener('click', () => {
+    const k = row.dataset.layer;
+    layers[k] = !layers[k];
+    row.querySelector('.toggle').classList.toggle('on', layers[k]);
+  });
+});
+
+// ----- timeline / playback ---------------------------------------------
+let currentT = 0;        // hours
+let playing = true;
+let rate = 10;           // sim seconds per real second
+let lastTs = performance.now();
+
+function togglePlay() {
+  playing = !playing;
+  const btn = document.getElementById('btnPlay');
+  btn.textContent = playing ? '❚❚' : '▶';
+  btn.classList.toggle('playing', playing);
+}
+document.getElementById('btnPlay').addEventListener('click', togglePlay);
+document.getElementById('btnReset').addEventListener('click', () => {
+  currentT = 0;
+});
+document.querySelectorAll('[data-rate]').forEach(b => {
+  b.addEventListener('click', () => {
+    rate = parseFloat(b.dataset.rate);
+    document.querySelectorAll('[data-rate]').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+  });
+});
+document.getElementById('btnNewPlan').addEventListener('click', () => {
+  if (newPlan.active) finishNewPlan();
+  else startNewPlan();
+});
+document.getElementById('btnCompare').addEventListener('click', openCompare);
+document.getElementById('modalClose').addEventListener('click', () => {
+  document.getElementById('modalBack').classList.remove('on');
+});
+document.getElementById('modalBack').addEventListener('click', (e) => {
+  if (e.target.id === 'modalBack')
+    document.getElementById('modalBack').classList.remove('on');
+});
+
+// timeline scrubbing
+const tlBar = document.getElementById('tlBar');
+let scrubbing = false;
+function scrubFrom(e) {
+  const r = tlBar.getBoundingClientRect();
+  const u = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  currentT = u * 12;
+}
+tlBar.addEventListener('mousedown', (e) => { scrubbing = true; scrubFrom(e); });
+window.addEventListener('mousemove', (e) => { if (scrubbing) scrubFrom(e); });
+window.addEventListener('mouseup', () => { scrubbing = false; });
+
+// timeline ticks (every hour)
+function buildTicks() {
+  const t = document.getElementById('tlTicks');
+  t.innerHTML = '';
+  for (let h = 0; h <= 12; h++) {
+    const u = h / 12 * 100;
+    const tick = document.createElement('div');
+    tick.className = 'tl-bar-tick' + (h % 3 === 0 ? ' major' : '');
+    tick.style.left = u + '%';
+    t.appendChild(tick);
+    if (h % 3 === 0) {
+      const lbl = document.createElement('div');
+      lbl.className = 'tl-bar-tick-label';
+      lbl.style.left = u + '%';
+      lbl.textContent = `T+${String(h).padStart(2,'0')}h`;
+      t.appendChild(lbl);
+    }
+  }
+  // event markers (synthetic): hotspot waves and a wind shift
+  const events = [1.2, 2.8, 4.4, 6.1, 8.0, 9.7, 11.2];
+  for (const e of events) {
+    const ev = document.createElement('div');
+    ev.className = 'tl-bar-event';
+    ev.style.left = (e/12*100) + '%';
+    t.appendChild(ev);
+  }
+}
+buildTicks();
+
+// ----- toast ------------------------------------------------------------
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+// ----- main loop --------------------------------------------------------
+function tick(ts) {
+  const dt = Math.min(0.1, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (playing) {
+    currentT += dt * (rate / 3600);
+    if (currentT > 12) currentT = 12;
+    if (currentT >= 12) {
+      // pause at end automatically
+    }
+  }
+  draw(currentT);
+  updateHUD(currentT);
+  requestAnimationFrame(tick);
+}
+
+resize();
+selectDrone("Mapper-1");
+showToast("Wildfire Ops · Stage 0 shell loaded · all data is synthetic");
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
